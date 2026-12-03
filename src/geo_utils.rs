@@ -224,7 +224,7 @@ impl crate::standards::dsrc_2_2_1::etsi_its_dsrc::NodeOffsetPointXY {
     /// [`NodeOffsetPointXY`](`Self`) may contain XY delta positions or absolute lat/lon positions.
     /// lat/lon delta coordinates will be converted to XY offsets near the `ref_pos`.
     ///
-    /// Output will be according to ETSI coordinate system (X pointing east, X pointing north)!
+    /// Output will be according to ETSI coordinate system (X pointing east, Y pointing north)!
     #[must_use]
     pub fn to_ddist(&self, ref_pos: &geo_types::Point) -> geo_types::Point {
         use crate::standards::dsrc_2_2_1::etsi_its_dsrc::NodeOffsetPointXY;
