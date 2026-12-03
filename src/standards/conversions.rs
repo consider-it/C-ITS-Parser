@@ -339,6 +339,14 @@ etsi_to_meters_unavailable!(
 
 #[cfg(feature = "cpm_1")]
 etsi_to_meters_unavailable!(
+    cpm_1::cpm_pdu_descriptions::DistanceConfidence,
+    u8,
+    100.,
+    102
+); // Unit: 0.01 metre
+
+#[cfg(feature = "cpm_1")]
+etsi_to_meters_unavailable!(
     cpm_1::cpm_pdu_descriptions::ObjectDimensionConfidence,
     u8,
     100.,
