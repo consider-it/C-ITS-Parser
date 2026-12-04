@@ -2,6 +2,9 @@
 
 #[cfg(test)]
 mod tests {
+    #[cfg(any(feature = "_cdd_2_2_1", feature = "_dsrc_2_2_1"))]
+    use c_its_parser::standards::conversions::{ExtendedValueRange, ValueRange};
+
     #[test]
     #[cfg(feature = "_cdd_2_2_1")]
     fn lat_test() {
@@ -117,6 +120,35 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "cpm_1")]
+    fn distance_value_test() {
+        use c_its_parser::standards::cpm_1;
+
+        // from ETSI to meters
+        let test = cpm_1::cpm_pdu_descriptions::DistanceValue(100);
+        assert_float_eq::assert_float_absolute_eq!(1., test.as_meters());
+        assert_float_eq::assert_float_absolute_eq!(1., f32::from(test));
+
+        let test = cpm_1::cpm_pdu_descriptions::DistanceValue(-250);
+        assert_float_eq::assert_float_absolute_eq!(-2.5, test.as_meters());
+
+        // from meters to ETSI
+        assert_eq!(
+            cpm_1::cpm_pdu_descriptions::DistanceValue(100),
+            cpm_1::cpm_pdu_descriptions::DistanceValue::from_meters(1.).unwrap()
+        );
+        assert!(cpm_1::cpm_pdu_descriptions::DistanceValue::from_meters(1327.67).is_ok());
+        assert!(cpm_1::cpm_pdu_descriptions::DistanceValue::from_meters(1327.68).is_err());
+        assert!(cpm_1::cpm_pdu_descriptions::DistanceValue::from_meters(-1327.68).is_ok());
+        assert!(cpm_1::cpm_pdu_descriptions::DistanceValue::from_meters(-1328.69).is_err());
+
+        assert_eq!(
+            cpm_1::cpm_pdu_descriptions::DistanceValue(100),
+            (1.).try_into().unwrap()
+        );
+    }
+
+    #[test]
     #[cfg(feature = "_cdd_2_2_1")]
     fn object_dimension_test() {
         use c_its_parser::standards::cdd_2_2_1;
@@ -146,8 +178,21 @@ mod tests {
             cdd_2_2_1::etsi_its_cdd::ObjectDimensionValue::from_meters(2.5).unwrap()
         );
 
-        assert!(cdd_2_2_1::etsi_its_cdd::ObjectDimensionValue::from_meters(25.5).is_ok());
-        assert!(cdd_2_2_1::etsi_its_cdd::ObjectDimensionValue::from_meters(25.6).is_err());
+        assert!(cdd_2_2_1::etsi_its_cdd::ObjectDimensionValue::from_meters(25.4).is_ok());
+        assert!(cdd_2_2_1::etsi_its_cdd::ObjectDimensionValue::from_meters(25.5).is_err());
+
+        // out of range value
+        let test = cdd_2_2_1::etsi_its_cdd::ObjectDimensionValue::out_of_range();
+        assert_eq!(255, test.0);
+        assert!(test.is_out_of_range());
+        assert!(!test.is_unavailable());
+        assert_eq!(ValueRange::OutOfRange, test.as_meters_range());
+        assert_eq!(
+            test,
+            cdd_2_2_1::etsi_its_cdd::ObjectDimensionValue::from_meters_range(ValueRange::Value(
+                30.
+            ))
+        );
 
         assert_eq!(
             cdd_2_2_1::etsi_its_cdd::ObjectDimensionValue(10),
@@ -185,8 +230,44 @@ mod tests {
             cdd_2_2_1::etsi_its_cdd::VehicleWidth::from_meters(2.5).unwrap()
         );
 
-        assert!(cdd_2_2_1::etsi_its_cdd::VehicleWidth::from_meters(6.1).is_ok());
-        assert!(cdd_2_2_1::etsi_its_cdd::VehicleWidth::from_meters(6.2).is_err());
+        assert!(cdd_2_2_1::etsi_its_cdd::VehicleWidth::from_meters(6.0).is_ok());
+        assert!(cdd_2_2_1::etsi_its_cdd::VehicleWidth::from_meters(6.1).is_err());
+        assert!(!cdd_2_2_1::etsi_its_cdd::VehicleWidth::is_meters_out_of_range(6.0));
+        assert!(cdd_2_2_1::etsi_its_cdd::VehicleWidth::is_meters_out_of_range(6.1));
+
+        // out of range value
+        let test = cdd_2_2_1::etsi_its_cdd::VehicleWidth::out_of_range();
+        assert_eq!(61, test.0);
+        assert!(test.is_out_of_range());
+        assert!(!test.is_unavailable());
+        assert_eq!(None, test.try_as_meters());
+        assert_eq!(ValueRange::OutOfRange, test.as_meters_range());
+
+        // ValueRange conversions
+        assert_eq!(
+            ValueRange::Value(2.5),
+            cdd_2_2_1::etsi_its_cdd::VehicleWidth(25).as_meters_range()
+        );
+        assert_eq!(
+            ValueRange::Unavailable,
+            cdd_2_2_1::etsi_its_cdd::VehicleWidth(62).as_meters_range()
+        );
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::VehicleWidth(25),
+            cdd_2_2_1::etsi_its_cdd::VehicleWidth::from_meters_range(ValueRange::Value(2.5))
+        );
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::VehicleWidth::out_of_range(),
+            cdd_2_2_1::etsi_its_cdd::VehicleWidth::from_meters_range(ValueRange::Value(7.))
+        );
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::VehicleWidth::out_of_range(),
+            ValueRange::OutOfRange.into()
+        );
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::VehicleWidth::unavailable(),
+            ValueRange::Unavailable.into()
+        );
 
         assert_eq!(
             cdd_2_2_1::etsi_its_cdd::VehicleWidth(10),
@@ -224,11 +305,109 @@ mod tests {
             cdd_2_2_1::etsi_its_cdd::VehicleLengthValue::from_meters(2.5).unwrap()
         );
 
-        assert!(cdd_2_2_1::etsi_its_cdd::VehicleLengthValue::from_meters(102.2).is_ok());
-        assert!(cdd_2_2_1::etsi_its_cdd::VehicleLengthValue::from_meters(102.3).is_err());
+        assert!(cdd_2_2_1::etsi_its_cdd::VehicleLengthValue::from_meters(102.1).is_ok());
+        assert!(cdd_2_2_1::etsi_its_cdd::VehicleLengthValue::from_meters(102.2).is_err());
+
+        // out of range value
+        let test = cdd_2_2_1::etsi_its_cdd::VehicleLengthValue::out_of_range();
+        assert_eq!(1022, test.0);
+        assert!(test.is_out_of_range());
+        assert_eq!(ValueRange::OutOfRange, test.as_meters_range());
+        assert_eq!(
+            test,
+            cdd_2_2_1::etsi_its_cdd::VehicleLengthValue::from_meters_range(ValueRange::Value(150.))
+        );
 
         assert_eq!(
             cdd_2_2_1::etsi_its_cdd::VehicleLengthValue(10),
+            (1.).try_into().unwrap()
+        );
+    }
+
+    #[test]
+    #[cfg(feature = "_cdd_2_2_1")]
+    fn delta_altitude_test() {
+        use c_its_parser::standards::cdd_2_2_1;
+
+        // from ETSI to meters
+        let test = cdd_2_2_1::etsi_its_cdd::DeltaAltitude(100);
+        assert_float_eq::assert_float_absolute_eq!(1., test.as_meters());
+        assert!(!test.is_unavailable());
+        assert_eq!(
+            ExtendedValueRange::Value(1.),
+            test.as_extended_meters_range()
+        );
+
+        let test = cdd_2_2_1::etsi_its_cdd::DeltaAltitude(-250);
+        assert_float_eq::assert_float_absolute_eq!(-2.5, test.as_meters());
+
+        // special values
+        let test = cdd_2_2_1::etsi_its_cdd::DeltaAltitude::unavailable();
+        assert_eq!(12800, test.0);
+        assert!(test.is_unavailable());
+        assert_eq!(None, test.try_as_meters());
+        assert_eq!(
+            ExtendedValueRange::Unavailable,
+            test.as_extended_meters_range()
+        );
+
+        let test = cdd_2_2_1::etsi_its_cdd::DeltaAltitude::negative_out_of_range();
+        assert_eq!(-12700, test.0);
+        assert!(test.is_negative_out_of_range());
+        assert!(!test.is_positive_out_of_range());
+        assert_eq!(None, test.try_as_meters());
+        assert_eq!(
+            ExtendedValueRange::NegativeOutOfRange,
+            test.as_extended_meters_range()
+        );
+
+        let test = cdd_2_2_1::etsi_its_cdd::DeltaAltitude::positive_out_of_range();
+        assert_eq!(12799, test.0);
+        assert!(test.is_positive_out_of_range());
+        assert!(!test.is_negative_out_of_range());
+        assert_eq!(
+            ExtendedValueRange::PositiveOutOfRange,
+            test.as_extended_meters_range()
+        );
+
+        // from meters to ETSI
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::DeltaAltitude(100),
+            cdd_2_2_1::etsi_its_cdd::DeltaAltitude::from_meters(1.).unwrap()
+        );
+        assert!(cdd_2_2_1::etsi_its_cdd::DeltaAltitude::from_meters(127.98).is_ok());
+        assert!(cdd_2_2_1::etsi_its_cdd::DeltaAltitude::from_meters(127.99).is_err());
+        assert!(cdd_2_2_1::etsi_its_cdd::DeltaAltitude::from_meters(-126.99).is_ok());
+        assert!(cdd_2_2_1::etsi_its_cdd::DeltaAltitude::from_meters(-127.).is_err());
+        assert!(cdd_2_2_1::etsi_its_cdd::DeltaAltitude::is_meters_out_of_range(200.));
+        assert!(!cdd_2_2_1::etsi_its_cdd::DeltaAltitude::is_meters_out_of_range(1.));
+
+        // ExtendedValueRange to ETSI
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::DeltaAltitude(100),
+            cdd_2_2_1::etsi_its_cdd::DeltaAltitude::from_extended_meters_range(
+                ExtendedValueRange::Value(1.)
+            )
+        );
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::DeltaAltitude::positive_out_of_range(),
+            cdd_2_2_1::etsi_its_cdd::DeltaAltitude::from_extended_meters_range(
+                ExtendedValueRange::Value(200.)
+            )
+        );
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::DeltaAltitude::negative_out_of_range(),
+            cdd_2_2_1::etsi_its_cdd::DeltaAltitude::from_extended_meters_range(
+                ExtendedValueRange::Value(-200.)
+            )
+        );
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::DeltaAltitude::unavailable(),
+            ExtendedValueRange::Unavailable.into()
+        );
+
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::DeltaAltitude(100),
             (1.).try_into().unwrap()
         );
     }
