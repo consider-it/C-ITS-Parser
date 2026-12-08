@@ -804,6 +804,151 @@ mod tests {
 
     #[test]
     #[cfg(feature = "_cdd_2_2_1")]
+    fn curvature_test() {
+        use c_its_parser::standards::cdd_2_2_1;
+
+        // raw values
+        let test = cdd_2_2_1::etsi_its_cdd::CurvatureValue(-500);
+        assert_eq!(Some(-500), test.try_as_raw());
+        assert_eq!(
+            ExtendedValueRange::Value(-500),
+            test.as_extended_raw_range()
+        );
+
+        // special values
+        let test = cdd_2_2_1::etsi_its_cdd::CurvatureValue::unavailable();
+        assert_eq!(1023, test.0);
+        assert!(test.is_unavailable());
+        assert_eq!(
+            ExtendedValueRange::Unavailable,
+            test.as_extended_raw_range()
+        );
+
+        let test = cdd_2_2_1::etsi_its_cdd::CurvatureValue::negative_out_of_range();
+        assert_eq!(-1023, test.0);
+        assert!(test.is_negative_out_of_range());
+        assert_eq!(None, test.try_as_raw());
+        assert_eq!(
+            ExtendedValueRange::NegativeOutOfRange,
+            test.as_extended_raw_range()
+        );
+
+        let test = cdd_2_2_1::etsi_its_cdd::CurvatureValue::positive_out_of_range();
+        assert_eq!(1022, test.0);
+        assert!(test.is_positive_out_of_range());
+        assert_eq!(
+            ExtendedValueRange::PositiveOutOfRange,
+            test.as_extended_raw_range()
+        );
+
+        // raw value to ETSI
+        assert!(cdd_2_2_1::etsi_its_cdd::CurvatureValue::from_raw(-1022).is_ok());
+        assert!(cdd_2_2_1::etsi_its_cdd::CurvatureValue::from_raw(-1023).is_err());
+        assert!(cdd_2_2_1::etsi_its_cdd::CurvatureValue::from_raw(1021).is_ok());
+        assert!(cdd_2_2_1::etsi_its_cdd::CurvatureValue::from_raw(1022).is_err());
+        assert!(cdd_2_2_1::etsi_its_cdd::CurvatureValue::from_raw(1023).is_err());
+
+        // ExtendedValueRange to ETSI
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::CurvatureValue::positive_out_of_range(),
+            cdd_2_2_1::etsi_its_cdd::CurvatureValue::from_extended_raw_range(
+                ExtendedValueRange::Value(2000)
+            )
+        );
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::CurvatureValue::negative_out_of_range(),
+            cdd_2_2_1::etsi_its_cdd::CurvatureValue::from_extended_raw_range(
+                ExtendedValueRange::Value(-2000)
+            )
+        );
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::CurvatureValue::unavailable(),
+            ExtendedValueRange::Unavailable.into()
+        );
+    }
+
+    #[test]
+    #[cfg(feature = "_cdd_2_2_1")]
+    fn confidence_level_test() {
+        use c_its_parser::standards::cdd_2_2_1;
+
+        // raw values
+        let test = cdd_2_2_1::etsi_its_cdd::ConfidenceLevel(95);
+        assert_eq!(Some(95), test.try_as_raw());
+        assert_eq!(95_u8, u8::from(&test));
+        assert!(!test.is_unavailable());
+
+        // unavailable value
+        let test = cdd_2_2_1::etsi_its_cdd::ConfidenceLevel::unavailable();
+        assert_eq!(101, test.0);
+        assert!(test.is_unavailable());
+        assert_eq!(None, test.try_as_raw());
+
+        // raw value to ETSI
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::ConfidenceLevel(100),
+            cdd_2_2_1::etsi_its_cdd::ConfidenceLevel::from_raw(100).unwrap()
+        );
+        assert!(cdd_2_2_1::etsi_its_cdd::ConfidenceLevel::from_raw(101).is_err());
+        assert!(cdd_2_2_1::etsi_its_cdd::ConfidenceLevel::from_raw(0).is_err());
+
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::ConfidenceLevel(95),
+            95_u8.try_into().unwrap()
+        );
+    }
+
+    #[test]
+    #[cfg(feature = "_cdd_2_2_1")]
+    fn number_of_occupants_test() {
+        use c_its_parser::standards::cdd_2_2_1;
+
+        // raw values
+        let test = cdd_2_2_1::etsi_its_cdd::NumberOfOccupants(5);
+        assert_eq!(Some(5), test.try_as_raw());
+        assert_eq!(ValueRange::Value(5), test.as_raw_range());
+        assert_eq!(5_u8, u8::from(test));
+
+        // special values
+        let test = cdd_2_2_1::etsi_its_cdd::NumberOfOccupants::unavailable();
+        assert_eq!(127, test.0);
+        assert!(test.is_unavailable());
+        assert_eq!(None, test.try_as_raw());
+        assert_eq!(ValueRange::Unavailable, test.as_raw_range());
+
+        let test = cdd_2_2_1::etsi_its_cdd::NumberOfOccupants::out_of_range();
+        assert_eq!(126, test.0);
+        assert!(test.is_out_of_range());
+        assert_eq!(None, test.try_as_raw());
+        assert_eq!(ValueRange::OutOfRange, test.as_raw_range());
+
+        // raw value to ETSI
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::NumberOfOccupants(125),
+            cdd_2_2_1::etsi_its_cdd::NumberOfOccupants::from_raw(125).unwrap()
+        );
+        assert!(cdd_2_2_1::etsi_its_cdd::NumberOfOccupants::from_raw(126).is_err());
+        assert!(cdd_2_2_1::etsi_its_cdd::NumberOfOccupants::from_raw(127).is_err());
+        assert!(cdd_2_2_1::etsi_its_cdd::NumberOfOccupants::from_raw(200).is_err());
+
+        // ValueRange to ETSI
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::NumberOfOccupants::out_of_range(),
+            cdd_2_2_1::etsi_its_cdd::NumberOfOccupants::from_raw_range(ValueRange::Value(200))
+        );
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::NumberOfOccupants::unavailable(),
+            ValueRange::Unavailable.into()
+        );
+
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::NumberOfOccupants(5),
+            5_u8.try_into().unwrap()
+        );
+    }
+
+    #[test]
+    #[cfg(feature = "_cdd_2_2_1")]
     fn cartesian_angle_test() {
         use c_its_parser::standards::cdd_2_2_1;
 

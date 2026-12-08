@@ -23,8 +23,8 @@ use crate::standards::dsrc_2_2_1;
     feature = "cpm_1"
 ))]
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub enum ValueRange {
-    Value(f32),
+pub enum ValueRange<T = f32> {
+    Value(T),
     OutOfRange,
     Unavailable,
 }
@@ -37,8 +37,8 @@ pub enum ValueRange {
     feature = "cpm_1"
 ))]
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub enum ExtendedValueRange {
-    Value(f32),
+pub enum ExtendedValueRange<T = f32> {
+    Value(T),
     NegativeOutOfRange,
     PositiveOutOfRange,
     Unavailable,
@@ -1733,7 +1733,7 @@ etsi_to_mpss_outofrange_unavailable!(
 macro_rules! etsi_raw_unavailable {
     ($t:ty, $tt:ty, $unavailable:expr) => {
         impl $t {
-            /// convert ETSI acceleration to m/s/s or `None` if "unavailable"
+            /// get ETSI data or `None` if "unavailable"
             #[must_use]
             pub fn try_as_raw(&self) -> Option<$tt> {
                 if self.is_unavailable() {
@@ -1743,7 +1743,7 @@ macro_rules! etsi_raw_unavailable {
                 }
             }
 
-            /// create ETSI acceleration from raw value
+            ///  create ETSI data from raw value
             ///
             /// # Errors
             /// human-readable string when input value is out of bounds
@@ -1797,17 +1797,300 @@ macro_rules! etsi_raw_unavailable {
     };
 }
 
+/// Check for "outofrange" and "unavailable" data of ETSI type `t` (which has underlying data type `tt`)
+#[cfg(feature = "_cdd_2_2_1")]
+macro_rules! etsi_raw_outofrange_unavailable {
+    ($t:ty, $tt:ty, $outofrange:expr, $unavailable:expr) => {
+        impl $t {
+            /// get ETSI data or `None` if "outofrange" or "unavailable"
+            #[must_use]
+            pub fn try_as_raw(&self) -> Option<$tt> {
+                match self.as_raw_range() {
+                    ValueRange::Value(value) => Some(value),
+                    _ => None,
+                }
+            }
+
+            /// convert ETSI data to `ValueRange` of raw values
+            #[must_use]
+            pub fn as_raw_range(&self) -> ValueRange<$tt> {
+                if self.is_unavailable() {
+                    ValueRange::Unavailable
+                } else if self.is_out_of_range() {
+                    ValueRange::OutOfRange
+                } else {
+                    ValueRange::Value(self.0)
+                }
+            }
+
+            /// create ETSI data from raw value
+            ///
+            /// # Errors
+            /// human-readable string when input value is out of bounds
+            pub fn from_raw(value: $tt) -> Result<Self, alloc::string::String> {
+                let converted = Self::from_raw_range(ValueRange::Value(value));
+
+                if converted.is_out_of_range() || converted.is_unavailable() {
+                    return Err(alloc::format!("Value out of bounds"));
+                }
+
+                Ok(converted)
+            }
+
+            /// create ETSI data from `ValueRange` of raw values
+            pub fn from_raw_range(value: ValueRange<$tt>) -> Self {
+                match value {
+                    ValueRange::Value(value) => {
+                        let etsi_val = Self(value);
+
+                        // When conversion directly hit $unavailable it should still be handled as out of range
+                        if etsi_val.is_out_of_range() || etsi_val.is_unavailable() {
+                            return Self::out_of_range();
+                        }
+
+                        etsi_val
+                    }
+                    ValueRange::OutOfRange => Self::out_of_range(),
+                    ValueRange::Unavailable => Self::unavailable(),
+                }
+            }
+
+            /// create ETSI type with "unavailable" value
+            pub fn unavailable() -> Self {
+                Self($unavailable)
+            }
+
+            /// determines if the ETSI value is special "unavailable" value
+            pub fn is_unavailable(&self) -> bool {
+                self.0 == $unavailable
+            }
+
+            /// create ETSI type with "outofrange" value
+            pub fn out_of_range() -> Self {
+                Self($outofrange)
+            }
+
+            /// determines if the ETSI value is special "outofrange" value or outside value range
+            pub fn is_out_of_range(&self) -> bool {
+                use rasn::AsnType as _;
+
+                (self.0 == $outofrange)
+                    || Self::CONSTRAINTS
+                        .value()
+                        .is_some_and(|constraints| !constraints.constraint.in_bound(&self.0))
+            }
+
+            /// determines if the value is outside the valid value range
+            pub fn is_raw_out_of_range(value: f32) -> bool {
+                let converted = Self(value as $tt);
+                // When conversion directly hit $unavailable it should still be handled as out of range
+                converted.is_out_of_range() || converted.is_unavailable()
+            }
+        }
+
+        impl From<&$t> for $tt {
+            fn from(other: &$t) -> $tt {
+                other.0
+            }
+        }
+        impl From<$t> for $tt {
+            fn from(other: $t) -> $tt {
+                other.0
+            }
+        }
+
+        impl From<ValueRange<$tt>> for $t {
+            fn from(other: ValueRange<$tt>) -> Self {
+                Self::from_raw_range(other)
+            }
+        }
+
+        impl TryFrom<$tt> for $t {
+            type Error = alloc::string::String;
+
+            fn try_from(value: $tt) -> Result<Self, Self::Error> {
+                Self::from_raw(value)
+            }
+        }
+    };
+}
+
+/// Check for "negative outofrange", "positive outofrange" and "unavailable" data of ETSI type `t` (which has underlying data type `tt`)
+#[cfg(feature = "_cdd_2_2_1")]
+macro_rules! etsi_raw_pos_neg_outofrange_unavailable {
+    ($t:ty, $tt:ty, $negative_outofrange:expr, $positive_outofrange:expr, $unavailable:expr) => {
+        impl $t {
+            /// get ETSI data or `None` if "negative outofrange", "positive outofrange" or "unavailable"
+            #[must_use]
+            pub fn try_as_raw(&self) -> Option<$tt> {
+                match self.as_extended_raw_range() {
+                    ExtendedValueRange::Value(value) => Some(value),
+                    _ => None,
+                }
+            }
+
+            /// convert ETSI data to `ExtendedValueRange` of raw values
+            #[must_use]
+            pub fn as_extended_raw_range(&self) -> ExtendedValueRange<$tt> {
+                if self.is_unavailable() {
+                    ExtendedValueRange::Unavailable
+                } else if self.is_negative_out_of_range() {
+                    ExtendedValueRange::NegativeOutOfRange
+                } else if self.is_positive_out_of_range() {
+                    ExtendedValueRange::PositiveOutOfRange
+                } else {
+                    ExtendedValueRange::Value(self.0)
+                }
+            }
+
+            /// create ETSI data from raw value
+            ///
+            /// # Errors
+            /// human-readable string when input value is out of bounds
+            pub fn from_raw(value: $tt) -> Result<Self, alloc::string::String> {
+                let converted = Self::from_extended_raw_range(ExtendedValueRange::Value(value));
+
+                if converted.is_negative_out_of_range()
+                    || converted.is_positive_out_of_range()
+                    || converted.is_unavailable()
+                {
+                    return Err(alloc::format!("Value out of bounds"));
+                }
+
+                Ok(converted)
+            }
+
+            /// create ETSI data from `ExtendedValueRange` of raw values
+            pub fn from_extended_raw_range(value: ExtendedValueRange<$tt>) -> Self {
+                match value {
+                    ExtendedValueRange::Value(value) => {
+                        let etsi_val = Self(value);
+
+                        // When conversion directly hit $unavailable it should still be handled as out of range
+                        if etsi_val.is_unavailable() {
+                            return if $unavailable > $positive_outofrange {
+                                Self::positive_out_of_range()
+                            } else {
+                                Self::negative_out_of_range()
+                            };
+                        }
+
+                        if etsi_val.is_negative_out_of_range() {
+                            return Self::negative_out_of_range();
+                        }
+
+                        if etsi_val.is_positive_out_of_range() {
+                            return Self::positive_out_of_range();
+                        }
+
+                        etsi_val
+                    }
+                    ExtendedValueRange::NegativeOutOfRange => Self::negative_out_of_range(),
+                    ExtendedValueRange::PositiveOutOfRange => Self::positive_out_of_range(),
+                    ExtendedValueRange::Unavailable => Self::unavailable(),
+                }
+            }
+
+            /// create ETSI type with "unavailable" value
+            pub fn unavailable() -> Self {
+                Self($unavailable)
+            }
+
+            /// determines if the ETSI value is special "unavailable" value
+            pub fn is_unavailable(&self) -> bool {
+                self.0 == $unavailable
+            }
+
+            /// create ETSI type with "negative_outofrange" value
+            pub fn negative_out_of_range() -> Self {
+                Self($negative_outofrange)
+            }
+
+            /// determines if the ETSI value is special "negative_outofrange" value, or below value range
+            pub fn is_negative_out_of_range(&self) -> bool {
+                use rasn::AsnType as _;
+
+                (self.0 == $negative_outofrange)
+                    || Self::CONSTRAINTS.value().is_some_and(|constraints| {
+                        constraints
+                            .constraint
+                            .as_start()
+                            .is_some_and(|&lower_bound| i128::from(self.0) < lower_bound)
+                    })
+            }
+
+            /// create ETSI type with "positive_outofrange" value
+            pub fn positive_out_of_range() -> Self {
+                Self($positive_outofrange)
+            }
+
+            /// determines if the ETSI value is special "positive_outofrange" value, or above value range
+            pub fn is_positive_out_of_range(&self) -> bool {
+                use rasn::AsnType as _;
+
+                (self.0 == $positive_outofrange)
+                    || Self::CONSTRAINTS.value().is_some_and(|constraints| {
+                        constraints
+                            .constraint
+                            .as_end()
+                            .is_some_and(|&upper_bound| i128::from(self.0) > upper_bound)
+                    })
+            }
+
+            /// determines if the value is outside the valid value range
+            pub fn is_raw_out_of_range(value: f32) -> bool {
+                let converted = Self(value as $tt);
+                // When conversion directly hit $unavailable it should still be handled as out of range
+                converted.is_negative_out_of_range()
+                    || converted.is_positive_out_of_range()
+                    || converted.is_unavailable()
+            }
+        }
+
+        impl From<&$t> for $tt {
+            fn from(other: &$t) -> $tt {
+                other.0
+            }
+        }
+        impl From<$t> for $tt {
+            fn from(other: $t) -> $tt {
+                other.0
+            }
+        }
+
+        impl From<ExtendedValueRange<$tt>> for $t {
+            fn from(other: ExtendedValueRange<$tt>) -> Self {
+                Self::from_extended_raw_range(other)
+            }
+        }
+
+        impl TryFrom<$tt> for $t {
+            type Error = alloc::string::String;
+
+            fn try_from(value: $tt) -> Result<Self, Self::Error> {
+                Self::from_raw(value)
+            }
+        }
+    };
+}
+
 #[cfg(feature = "_cdd_1_3_1_1")]
 etsi_raw_unavailable!(cdd_1_3_1_1::its_container::CurvatureValue, i16, 1023);
 #[cfg(feature = "_cdd_2_2_1")]
-etsi_raw_unavailable!(cdd_2_2_1::etsi_its_cdd::CurvatureValue, i16, 1023);
+etsi_raw_pos_neg_outofrange_unavailable!(
+    cdd_2_2_1::etsi_its_cdd::CurvatureValue,
+    i16,
+    -1023,
+    1022,
+    1023
+);
 
 #[cfg(feature = "_cdd_2_2_1")]
 etsi_raw_unavailable!(cdd_2_2_1::etsi_its_cdd::ConfidenceLevel, u8, 101); // Unit: percent
 #[cfg(feature = "_cdd_2_2_1")]
 etsi_raw_unavailable!(cdd_2_2_1::etsi_its_cdd::CorrelationCellValue, i8, 101); // Unit: the value is scaled by 100
 #[cfg(feature = "_cdd_2_2_1")]
-etsi_raw_unavailable!(cdd_2_2_1::etsi_its_cdd::NumberOfOccupants, u8, 127); // Unit: 1 person
+etsi_raw_outofrange_unavailable!(cdd_2_2_1::etsi_its_cdd::NumberOfOccupants, u8, 126, 127); // Unit: 1 person
 
 #[cfg(feature = "_cdd_2_2_1")]
 etsi_raw_unavailable!(cdd_2_2_1::etsi_its_cdd::StabilityLossProbability, u8, 63); // Unit: 2 %
