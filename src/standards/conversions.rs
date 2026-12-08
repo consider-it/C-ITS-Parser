@@ -2108,7 +2108,7 @@ etsi_raw_unavailable!(
     feature = "_cdd_2_2_1",
     feature = "_dsrc_2_2_1"
 ))]
-macro_rules! angle_to_deg {
+macro_rules! angle_to_deg_unavailable {
     ($t:ty, $tt:ty, $conv:expr, $unavailable:expr) => {
         impl $t {
             /// convert ETSI WGS84AngleValue/ CartesianAngleValue to degrees
@@ -2184,44 +2184,355 @@ macro_rules! angle_to_deg {
     };
 }
 
+/// Create conversions for ETSI type `t` (which has underlying data type `tt`) with conversion factor `conv` and some "outofrange" and "unavailable" value
+#[cfg(any(feature = "_cdd_1_3_1_1", feature = "_cdd_2_2_1"))]
+macro_rules! angle_to_deg_outofrange_unavailable {
+    ($t:ty, $tt:ty, $conv:expr, $outofrange:expr, $unavailable:expr) => {
+        impl $t {
+            /// convert ETSI WGS84AngleValue/ CartesianAngleValue to degrees
+            #[must_use]
+            pub fn as_deg(&self) -> f32 {
+                f32::from(self.0) / $conv
+            }
+
+            /// convert ETSI WGS84AngleValue/ CartesianAngleValue to degrees or `None` if "outofrange" or "unavailable"
+            #[must_use]
+            pub fn try_as_deg(&self) -> Option<f32> {
+                match self.as_deg_range() {
+                    ValueRange::Value(value) => Some(value),
+                    _ => None,
+                }
+            }
+
+            /// convert ETSI WGS84AngleValue/ CartesianAngleValue to `ValueRange` in degrees
+            #[must_use]
+            pub fn as_deg_range(&self) -> ValueRange {
+                if self.is_unavailable() {
+                    ValueRange::Unavailable
+                } else if self.is_out_of_range() {
+                    ValueRange::OutOfRange
+                } else {
+                    ValueRange::Value(self.as_deg())
+                }
+            }
+
+            /// create ETSI WGS84AngleValue/ CartesianAngleValue from degrees
+            ///
+            /// # Errors
+            /// human-readable string when input value is out of bounds
+            pub fn from_deg(value: f32) -> Result<Self, alloc::string::String> {
+                let converted = Self::from_deg_range(ValueRange::Value(value));
+
+                if converted.is_out_of_range() || converted.is_unavailable() {
+                    return Err(alloc::format!("Value out of bounds"));
+                }
+
+                Ok(converted)
+            }
+
+            /// create ETSI WGS84AngleValue/ CartesianAngleValue from `ValueRange` in degrees
+            pub fn from_deg_range(value: ValueRange) -> Self {
+                match value {
+                    ValueRange::Value(value) => {
+                        #[allow(clippy::cast_possible_truncation)]
+                        let etsi_val = Self((value * $conv) as $tt);
+
+                        // When conversion directly hit $unavailable it should still be handled as out of range
+                        if etsi_val.is_out_of_range() || etsi_val.is_unavailable() {
+                            return Self::out_of_range();
+                        }
+
+                        etsi_val
+                    }
+                    ValueRange::OutOfRange => Self::out_of_range(),
+                    ValueRange::Unavailable => Self::unavailable(),
+                }
+            }
+
+            /// create ETSI type with "unavailable" value
+            pub fn unavailable() -> Self {
+                Self($unavailable)
+            }
+
+            /// determines if the ETSI value is special "unavailable" value
+            pub fn is_unavailable(&self) -> bool {
+                self.0 == $unavailable
+            }
+
+            /// create ETSI type with "outofrange" value
+            pub fn out_of_range() -> Self {
+                Self($outofrange)
+            }
+
+            /// determines if the ETSI value is special "outofrange" value or outside value range
+            pub fn is_out_of_range(&self) -> bool {
+                use rasn::AsnType as _;
+
+                (self.0 == $outofrange)
+                    || Self::CONSTRAINTS
+                        .value()
+                        .is_some_and(|constraints| !constraints.constraint.in_bound(&self.0))
+            }
+
+            /// determines if the value in degrees is outside the valid value range
+            pub fn is_deg_out_of_range(value: f32) -> bool {
+                let converted = Self((value * $conv) as $tt);
+                // When conversion directly hit $unavailable it should still be handled as out of range
+                converted.is_out_of_range() || converted.is_unavailable()
+            }
+        }
+
+        impl From<&$t> for f32 {
+            fn from(other: &$t) -> f32 {
+                other.as_deg()
+            }
+        }
+        impl From<$t> for f32 {
+            fn from(other: $t) -> f32 {
+                other.as_deg()
+            }
+        }
+
+        impl From<ValueRange> for $t {
+            fn from(other: ValueRange) -> Self {
+                Self::from_deg_range(other)
+            }
+        }
+
+        impl TryFrom<f32> for $t {
+            type Error = alloc::string::String;
+
+            fn try_from(value: f32) -> Result<Self, Self::Error> {
+                Self::from_deg(value)
+            }
+        }
+    };
+}
+
+/// Create conversions for ETSI type `t` (which has underlying data type `tt`) with conversion factor `conv` and some "negative outofrange", "positive outofrange" and "unavailable" value
 #[cfg(feature = "_cdd_2_2_1")]
-angle_to_deg!(cdd_2_2_1::etsi_its_cdd::CartesianAngleValue, u16, 10., 3601); // Unit: 0,1 degrees
+macro_rules! angle_to_deg_pos_neg_outofrange_unavailable {
+    ($t:ty, $tt:ty, $conv:expr, $negative_outofrange:expr, $positive_outofrange:expr, $unavailable:expr) => {
+        impl $t {
+            /// convert ETSI WGS84AngleValue/ CartesianAngleValue to degrees
+            #[must_use]
+            pub fn as_deg(&self) -> f32 {
+                f32::from(self.0) / $conv
+            }
+
+            /// convert ETSI WGS84AngleValue/ CartesianAngleValue to degrees or `None` if "negative outofrange", "positive outofrange" or "unavailable"
+            #[must_use]
+            pub fn try_as_deg(&self) -> Option<f32> {
+                match self.as_extended_deg_range() {
+                    ExtendedValueRange::Value(value) => Some(value),
+                    _ => None,
+                }
+            }
+
+            /// convert ETSI WGS84AngleValue/ CartesianAngleValue to `ExtendedValueRange` in degrees
+            #[must_use]
+            pub fn as_extended_deg_range(&self) -> ExtendedValueRange {
+                if self.is_unavailable() {
+                    ExtendedValueRange::Unavailable
+                } else if self.is_negative_out_of_range() {
+                    ExtendedValueRange::NegativeOutOfRange
+                } else if self.is_positive_out_of_range() {
+                    ExtendedValueRange::PositiveOutOfRange
+                } else {
+                    ExtendedValueRange::Value(self.as_deg())
+                }
+            }
+
+            /// create ETSI WGS84AngleValue/ CartesianAngleValue from degrees
+            ///
+            /// # Errors
+            /// human-readable string when input value is out of bounds
+            pub fn from_deg(value: f32) -> Result<Self, alloc::string::String> {
+                let converted = Self::from_extended_deg_range(ExtendedValueRange::Value(value));
+
+                if converted.is_negative_out_of_range()
+                    || converted.is_positive_out_of_range()
+                    || converted.is_unavailable()
+                {
+                    return Err(alloc::format!("Value out of bounds"));
+                }
+
+                Ok(converted)
+            }
+
+            /// create ETSI WGS84AngleValue/ CartesianAngleValue from `ExtendedValueRange` in degrees
+            pub fn from_extended_deg_range(value: ExtendedValueRange) -> Self {
+                match value {
+                    ExtendedValueRange::Value(value) => {
+                        #[allow(clippy::cast_possible_truncation)]
+                        let etsi_val = Self((value * $conv) as $tt);
+
+                        // When conversion directly hit $unavailable it should still be handled as out of range
+                        if etsi_val.is_unavailable() {
+                            return if $unavailable > $positive_outofrange {
+                                Self::positive_out_of_range()
+                            } else {
+                                Self::negative_out_of_range()
+                            };
+                        }
+
+                        if etsi_val.is_negative_out_of_range() {
+                            return Self::negative_out_of_range();
+                        }
+
+                        if etsi_val.is_positive_out_of_range() {
+                            return Self::positive_out_of_range();
+                        }
+
+                        etsi_val
+                    }
+                    ExtendedValueRange::NegativeOutOfRange => Self::negative_out_of_range(),
+                    ExtendedValueRange::PositiveOutOfRange => Self::positive_out_of_range(),
+                    ExtendedValueRange::Unavailable => Self::unavailable(),
+                }
+            }
+
+            /// create ETSI type with "unavailable" value
+            pub fn unavailable() -> Self {
+                Self($unavailable)
+            }
+
+            /// determines if the ETSI value is special "unavailable" value
+            pub fn is_unavailable(&self) -> bool {
+                self.0 == $unavailable
+            }
+
+            /// create ETSI type with "negative_outofrange" value
+            pub fn negative_out_of_range() -> Self {
+                Self($negative_outofrange)
+            }
+
+            /// determines if the ETSI value is special "negative_outofrange" value, or below value range
+            pub fn is_negative_out_of_range(&self) -> bool {
+                use rasn::AsnType as _;
+
+                (self.0 == $negative_outofrange)
+                    || Self::CONSTRAINTS.value().is_some_and(|constraints| {
+                        constraints
+                            .constraint
+                            .as_start()
+                            .is_some_and(|&lower_bound| i128::from(self.0) < lower_bound)
+                    })
+            }
+
+            /// create ETSI type with "positive_outofrange" value
+            pub fn positive_out_of_range() -> Self {
+                Self($positive_outofrange)
+            }
+
+            /// determines if the ETSI value is special "positive_outofrange" value, or above value range
+            pub fn is_positive_out_of_range(&self) -> bool {
+                use rasn::AsnType as _;
+
+                (self.0 == $positive_outofrange)
+                    || Self::CONSTRAINTS.value().is_some_and(|constraints| {
+                        constraints
+                            .constraint
+                            .as_end()
+                            .is_some_and(|&upper_bound| i128::from(self.0) > upper_bound)
+                    })
+            }
+
+            /// determines if the value in degrees is outside the valid value range
+            pub fn is_deg_out_of_range(value: f32) -> bool {
+                let converted = Self((value * $conv) as $tt);
+                // When conversion directly hit $unavailable it should still be handled as out of range
+                converted.is_negative_out_of_range()
+                    || converted.is_positive_out_of_range()
+                    || converted.is_unavailable()
+            }
+        }
+
+        impl From<&$t> for f32 {
+            fn from(other: &$t) -> f32 {
+                other.as_deg()
+            }
+        }
+        impl From<$t> for f32 {
+            fn from(other: $t) -> f32 {
+                other.as_deg()
+            }
+        }
+
+        impl From<ExtendedValueRange> for $t {
+            fn from(other: ExtendedValueRange) -> Self {
+                Self::from_extended_deg_range(other)
+            }
+        }
+
+        impl TryFrom<f32> for $t {
+            type Error = alloc::string::String;
+
+            fn try_from(value: f32) -> Result<Self, Self::Error> {
+                Self::from_deg(value)
+            }
+        }
+    };
+}
+
+#[cfg(feature = "_cdd_2_2_1")]
+angle_to_deg_unavailable!(cdd_2_2_1::etsi_its_cdd::CartesianAngleValue, u16, 10., 3601); // Unit: 0,1 degrees
 #[cfg(feature = "cpm_1")]
-angle_to_deg!(
+angle_to_deg_unavailable!(
     cpm_1::cpm_pdu_descriptions::CartesianAngleValue,
     u16,
     10.,
     3601
 ); // Unit: 0,1 degrees
 #[cfg(feature = "cpm_1")]
-angle_to_deg!(cpm_1::cpm_pdu_descriptions::WGS84AngleValue, u16, 10., 3601); // Unit: 0,1 degrees
+angle_to_deg_unavailable!(cpm_1::cpm_pdu_descriptions::WGS84AngleValue, u16, 10., 3601); // Unit: 0,1 degrees
 #[cfg(feature = "_cdd_2_2_1")]
-angle_to_deg!(cdd_2_2_1::etsi_its_cdd::Wgs84AngleValue, u16, 10., 3601); // Unit: 0,1 degrees
+angle_to_deg_unavailable!(cdd_2_2_1::etsi_its_cdd::Wgs84AngleValue, u16, 10., 3601); // Unit: 0,1 degrees
 #[cfg(feature = "_dsrc_2_2_1")]
-angle_to_deg!(dsrc_2_2_1::etsi_its_dsrc::Angle, u16, 80., 28800); // Unit: 0.0125 degrees
+angle_to_deg_unavailable!(dsrc_2_2_1::etsi_its_dsrc::Angle, u16, 80., 28800); // Unit: 0.0125 degrees
 #[cfg(feature = "_cdd_2_2_1")]
-angle_to_deg!(cdd_2_2_1::etsi_its_cdd::HeadingValue, u16, 10., 3601); // Unit: 0,1 degree
+angle_to_deg_unavailable!(cdd_2_2_1::etsi_its_cdd::HeadingValue, u16, 10., 3601); // Unit: 0,1 degree
 #[cfg(feature = "_cdd_1_3_1_1")]
-angle_to_deg!(cdd_1_3_1_1::its_container::HeadingValue, u16, 10., 3601); // Unit: 0,1 degree
+angle_to_deg_unavailable!(cdd_1_3_1_1::its_container::HeadingValue, u16, 10., 3601); // Unit: 0,1 degree
 #[cfg(feature = "_cdd_2_2_1")]
-angle_to_deg!(cdd_2_2_1::etsi_its_cdd::HeadingConfidence, u8, 10., 127); // Unit: 0,1 degree
+angle_to_deg_outofrange_unavailable!(
+    cdd_2_2_1::etsi_its_cdd::HeadingConfidence,
+    u8,
+    10.,
+    126,
+    127
+); // Unit: 0,1 degree
 #[cfg(feature = "_cdd_1_3_1_1")]
-angle_to_deg!(cdd_1_3_1_1::its_container::HeadingConfidence, u8, 10., 127); // Unit: 0,1 degree
+angle_to_deg_outofrange_unavailable!(
+    cdd_1_3_1_1::its_container::HeadingConfidence,
+    u8,
+    10.,
+    126,
+    127
+); // Unit: 0,1 degree
 
 #[cfg(feature = "_cdd_2_2_1")]
-angle_to_deg!(cdd_2_2_1::etsi_its_cdd::AngleConfidence, u8, 10., 127); // Unit: 0,1 degrees
+angle_to_deg_outofrange_unavailable!(cdd_2_2_1::etsi_its_cdd::AngleConfidence, u8, 10., 126, 127); // Unit: 0,1 degrees
 #[cfg(feature = "cpm_1")]
-angle_to_deg!(cpm_1::cpm_pdu_descriptions::AngleConfidence, u8, 10., 127); // Unit: 0,1 degrees
+angle_to_deg_outofrange_unavailable!(
+    cpm_1::cpm_pdu_descriptions::AngleConfidence,
+    u8,
+    10.,
+    126,
+    127
+); // Unit: 0,1 degrees
 
 #[cfg(feature = "_cdd_2_2_1")]
-angle_to_deg!(
+angle_to_deg_pos_neg_outofrange_unavailable!(
     cdd_2_2_1::etsi_its_cdd::SteeringWheelAngleValue,
     i16,
     (1. / 1.5),
+    -511,
+    511,
     512
 ); // Unit: 1,5 degree
 #[cfg(feature = "_cdd_1_3_1_1")]
-angle_to_deg!(
+angle_to_deg_unavailable!(
     cdd_1_3_1_1::its_container::SteeringWheelAngleValue,
     i16,
     (1. / 1.5),
@@ -2229,23 +2540,25 @@ angle_to_deg!(
 ); // Unit: 1,5 degree
 
 #[cfg(feature = "_cdd_2_2_1")]
-angle_to_deg!(
+angle_to_deg_outofrange_unavailable!(
     cdd_2_2_1::etsi_its_cdd::SteeringWheelAngleConfidence,
     u8,
     (1. / 1.5),
+    126,
     127
 ); // Unit: 1,5 degree
 #[cfg(feature = "_cdd_1_3_1_1")]
-angle_to_deg!(
+angle_to_deg_outofrange_unavailable!(
     cdd_1_3_1_1::its_container::SteeringWheelAngleConfidence,
     u8,
     (1. / 1.5),
+    126,
     127
 ); // Unit: 1,5 degree
 
 /// Create conversions for ETSI type `t` with conversion factor `conv` and some "unavailable" value
-#[cfg(any(feature = "_cdd_2_2_1", feature = "_cdd_1_3_1_1"))]
-macro_rules! angle_to_degrate {
+#[cfg(feature = "_cdd_1_3_1_1")]
+macro_rules! angle_to_degrate_unavailable {
     ($t:ty, $conv:expr, $unavailable:expr) => {
         impl $t {
             /// convert ETSI YawRateValue to degrees per second
@@ -2321,15 +2634,190 @@ macro_rules! angle_to_degrate {
     };
 }
 
+/// Create conversions for ETSI type `t` with conversion factor `conv` and some "negative outofrange", "positive outofrange" and "unavailable" value
 #[cfg(feature = "_cdd_2_2_1")]
-angle_to_degrate!(cdd_2_2_1::etsi_its_cdd::YawRateValue, 100., 32767); // Unit: 0,01 degree per second
-#[cfg(feature = "_cdd_1_3_1_1")]
-angle_to_degrate!(cdd_1_3_1_1::its_container::YawRateValue, 100., 32767); // Unit: 0,01 degree per second
+macro_rules! angle_to_degrate_pos_neg_outofrange_unavailable {
+    ($t:ty, $conv:expr, $negative_outofrange:expr, $positive_outofrange:expr, $unavailable:expr) => {
+        impl $t {
+            /// convert ETSI YawRateValue to degrees per second
+            #[must_use]
+            pub fn as_deg_rate(&self) -> f32 {
+                f32::from(self.0) / $conv
+            }
+
+            /// convert ETSI YawRateValue to degrees per second or `None` if "negative outofrange", "positive outofrange" or "unavailable"
+            #[must_use]
+            pub fn try_as_deg_rate(&self) -> Option<f32> {
+                match self.as_extended_deg_rate_range() {
+                    ExtendedValueRange::Value(value) => Some(value),
+                    _ => None,
+                }
+            }
+
+            /// convert ETSI YawRateValue to `ExtendedValueRange` in degrees per second
+            #[must_use]
+            pub fn as_extended_deg_rate_range(&self) -> ExtendedValueRange {
+                if self.is_unavailable() {
+                    ExtendedValueRange::Unavailable
+                } else if self.is_negative_out_of_range() {
+                    ExtendedValueRange::NegativeOutOfRange
+                } else if self.is_positive_out_of_range() {
+                    ExtendedValueRange::PositiveOutOfRange
+                } else {
+                    ExtendedValueRange::Value(self.as_deg_rate())
+                }
+            }
+
+            /// create ETSI YawRateValue from degrees per second
+            ///
+            /// # Errors
+            /// human-readable string when input value is out of bounds
+            pub fn from_deg_rate(value: f32) -> Result<Self, alloc::string::String> {
+                let converted =
+                    Self::from_extended_deg_rate_range(ExtendedValueRange::Value(value));
+
+                if converted.is_negative_out_of_range()
+                    || converted.is_positive_out_of_range()
+                    || converted.is_unavailable()
+                {
+                    return Err(alloc::format!("Value out of bounds"));
+                }
+
+                Ok(converted)
+            }
+
+            /// create ETSI YawRateValue from `ExtendedValueRange` in degrees per second
+            pub fn from_extended_deg_rate_range(value: ExtendedValueRange) -> Self {
+                match value {
+                    ExtendedValueRange::Value(value) => {
+                        #[allow(clippy::cast_possible_truncation)]
+                        let etsi_val = Self((value * $conv) as i16);
+
+                        // When conversion directly hit $unavailable it should still be handled as out of range
+                        if etsi_val.is_unavailable() {
+                            return if $unavailable > $positive_outofrange {
+                                Self::positive_out_of_range()
+                            } else {
+                                Self::negative_out_of_range()
+                            };
+                        }
+
+                        if etsi_val.is_negative_out_of_range() {
+                            return Self::negative_out_of_range();
+                        }
+
+                        if etsi_val.is_positive_out_of_range() {
+                            return Self::positive_out_of_range();
+                        }
+
+                        etsi_val
+                    }
+                    ExtendedValueRange::NegativeOutOfRange => Self::negative_out_of_range(),
+                    ExtendedValueRange::PositiveOutOfRange => Self::positive_out_of_range(),
+                    ExtendedValueRange::Unavailable => Self::unavailable(),
+                }
+            }
+
+            /// create ETSI type with "unavailable" value
+            pub fn unavailable() -> Self {
+                Self($unavailable)
+            }
+
+            /// determines if the ETSI value is special "unavailable" value
+            pub fn is_unavailable(&self) -> bool {
+                self.0 == $unavailable
+            }
+
+            /// create ETSI type with "negative_outofrange" value
+            pub fn negative_out_of_range() -> Self {
+                Self($negative_outofrange)
+            }
+
+            /// determines if the ETSI value is special "negative_outofrange" value, or below value range
+            pub fn is_negative_out_of_range(&self) -> bool {
+                use rasn::AsnType as _;
+
+                (self.0 == $negative_outofrange)
+                    || Self::CONSTRAINTS.value().is_some_and(|constraints| {
+                        constraints
+                            .constraint
+                            .as_start()
+                            .is_some_and(|&lower_bound| i128::from(self.0) < lower_bound)
+                    })
+            }
+
+            /// create ETSI type with "positive_outofrange" value
+            pub fn positive_out_of_range() -> Self {
+                Self($positive_outofrange)
+            }
+
+            /// determines if the ETSI value is special "positive_outofrange" value, or above value range
+            pub fn is_positive_out_of_range(&self) -> bool {
+                use rasn::AsnType as _;
+
+                (self.0 == $positive_outofrange)
+                    || Self::CONSTRAINTS.value().is_some_and(|constraints| {
+                        constraints
+                            .constraint
+                            .as_end()
+                            .is_some_and(|&upper_bound| i128::from(self.0) > upper_bound)
+                    })
+            }
+
+            /// determines if the value in degrees per second is outside the valid value range
+            pub fn is_deg_out_of_range(value: f32) -> bool {
+                let converted = Self((value * $conv) as i16);
+                // When conversion directly hit $unavailable it should still be handled as out of range
+                converted.is_negative_out_of_range()
+                    || converted.is_positive_out_of_range()
+                    || converted.is_unavailable()
+            }
+        }
+
+        impl From<&$t> for f32 {
+            fn from(other: &$t) -> f32 {
+                other.as_deg_rate()
+            }
+        }
+        impl From<$t> for f32 {
+            fn from(other: $t) -> f32 {
+                other.as_deg_rate()
+            }
+        }
+
+        impl From<ExtendedValueRange> for $t {
+            fn from(other: ExtendedValueRange) -> Self {
+                Self::from_extended_deg_rate_range(other)
+            }
+        }
+
+        impl TryFrom<f32> for $t {
+            type Error = alloc::string::String;
+
+            fn try_from(value: f32) -> Result<Self, Self::Error> {
+                Self::from_deg_rate(value)
+            }
+        }
+    };
+}
 
 #[cfg(feature = "_cdd_2_2_1")]
-angle_to_degrate!(
+angle_to_degrate_pos_neg_outofrange_unavailable!(
+    cdd_2_2_1::etsi_its_cdd::YawRateValue,
+    100.,
+    -32766,
+    32766,
+    32767
+); // Unit: 0,01 degree per second
+#[cfg(feature = "_cdd_1_3_1_1")]
+angle_to_degrate_unavailable!(cdd_1_3_1_1::its_container::YawRateValue, 100., 32767); // Unit: 0,01 degree per second
+
+#[cfg(feature = "_cdd_2_2_1")]
+angle_to_degrate_pos_neg_outofrange_unavailable!(
     cdd_2_2_1::etsi_its_cdd::CartesianAngularVelocityComponentValue,
     1.,
+    -255,
+    255,
     256
 ); // Unit: degree/s
 

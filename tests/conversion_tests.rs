@@ -1027,6 +1027,52 @@ mod tests {
 
     #[test]
     #[cfg(feature = "_cdd_2_2_1")]
+    fn heading_confidence_test() {
+        use c_its_parser::standards::cdd_2_2_1;
+
+        // from ETSI to degrees
+        let test = cdd_2_2_1::etsi_its_cdd::HeadingConfidence(10);
+        assert_float_eq::assert_float_absolute_eq!(1., test.as_deg());
+        assert_eq!(ValueRange::Value(1.), test.as_deg_range());
+
+        // special values
+        let test = cdd_2_2_1::etsi_its_cdd::HeadingConfidence::unavailable();
+        assert_eq!(127, test.0);
+        assert!(test.is_unavailable());
+        assert_eq!(ValueRange::Unavailable, test.as_deg_range());
+
+        let test = cdd_2_2_1::etsi_its_cdd::HeadingConfidence::out_of_range();
+        assert_eq!(126, test.0);
+        assert!(test.is_out_of_range());
+        assert_eq!(None, test.try_as_deg());
+        assert_eq!(ValueRange::OutOfRange, test.as_deg_range());
+
+        // from degrees to ETSI
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::HeadingConfidence(125),
+            cdd_2_2_1::etsi_its_cdd::HeadingConfidence::from_deg(12.5).unwrap()
+        );
+        assert!(cdd_2_2_1::etsi_its_cdd::HeadingConfidence::from_deg(12.6).is_err());
+        assert!(cdd_2_2_1::etsi_its_cdd::HeadingConfidence::from_deg(0.).is_err());
+
+        // ValueRange to ETSI
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::HeadingConfidence::out_of_range(),
+            cdd_2_2_1::etsi_its_cdd::HeadingConfidence::from_deg_range(ValueRange::Value(20.))
+        );
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::HeadingConfidence::unavailable(),
+            ValueRange::Unavailable.into()
+        );
+
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::HeadingConfidence(10),
+            (1.).try_into().unwrap()
+        );
+    }
+
+    #[test]
+    #[cfg(feature = "_cdd_2_2_1")]
     fn steering_wheel_angle_test() {
         use c_its_parser::standards::cdd_2_2_1;
 
@@ -1055,8 +1101,46 @@ mod tests {
             cdd_2_2_1::etsi_its_cdd::SteeringWheelAngleValue::from_deg(1.5).unwrap()
         );
 
-        assert!(cdd_2_2_1::etsi_its_cdd::SteeringWheelAngleValue::from_deg(511. * 1.5).is_ok());
-        assert!(cdd_2_2_1::etsi_its_cdd::SteeringWheelAngleValue::from_deg(512. * 1.5).is_err());
+        assert!(cdd_2_2_1::etsi_its_cdd::SteeringWheelAngleValue::from_deg(510. * 1.5).is_ok());
+        assert!(cdd_2_2_1::etsi_its_cdd::SteeringWheelAngleValue::from_deg(511. * 1.5).is_err());
+        assert!(cdd_2_2_1::etsi_its_cdd::SteeringWheelAngleValue::from_deg(-510. * 1.5).is_ok());
+        assert!(cdd_2_2_1::etsi_its_cdd::SteeringWheelAngleValue::from_deg(-511. * 1.5).is_err());
+
+        // out of range values
+        let test = cdd_2_2_1::etsi_its_cdd::SteeringWheelAngleValue::negative_out_of_range();
+        assert_eq!(-511, test.0);
+        assert!(test.is_negative_out_of_range());
+        assert_eq!(None, test.try_as_deg());
+        assert_eq!(
+            ExtendedValueRange::NegativeOutOfRange,
+            test.as_extended_deg_range()
+        );
+
+        let test = cdd_2_2_1::etsi_its_cdd::SteeringWheelAngleValue::positive_out_of_range();
+        assert_eq!(511, test.0);
+        assert!(test.is_positive_out_of_range());
+        assert_eq!(
+            ExtendedValueRange::PositiveOutOfRange,
+            test.as_extended_deg_range()
+        );
+
+        // ExtendedValueRange conversions
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::SteeringWheelAngleValue::positive_out_of_range(),
+            cdd_2_2_1::etsi_its_cdd::SteeringWheelAngleValue::from_extended_deg_range(
+                ExtendedValueRange::Value(1000.)
+            )
+        );
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::SteeringWheelAngleValue::negative_out_of_range(),
+            cdd_2_2_1::etsi_its_cdd::SteeringWheelAngleValue::from_extended_deg_range(
+                ExtendedValueRange::Value(-1000.)
+            )
+        );
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::SteeringWheelAngleValue::unavailable(),
+            ExtendedValueRange::Unavailable.into()
+        );
 
         assert_eq!(
             cdd_2_2_1::etsi_its_cdd::SteeringWheelAngleValue(510),
@@ -1094,11 +1178,81 @@ mod tests {
             cdd_2_2_1::etsi_its_cdd::YawRateValue::from_deg_rate(0.01).unwrap()
         );
 
-        assert!(cdd_2_2_1::etsi_its_cdd::YawRateValue::from_deg_rate(327.66).is_ok());
-        assert!(cdd_2_2_1::etsi_its_cdd::YawRateValue::from_deg_rate(327.67).is_err());
+        assert!(cdd_2_2_1::etsi_its_cdd::YawRateValue::from_deg_rate(327.65).is_ok());
+        assert!(cdd_2_2_1::etsi_its_cdd::YawRateValue::from_deg_rate(327.66).is_err());
+        assert!(cdd_2_2_1::etsi_its_cdd::YawRateValue::from_deg_rate(-327.65).is_ok());
+        assert!(cdd_2_2_1::etsi_its_cdd::YawRateValue::from_deg_rate(-327.66).is_err());
+
+        // out of range values
+        let test = cdd_2_2_1::etsi_its_cdd::YawRateValue::negative_out_of_range();
+        assert_eq!(-32766, test.0);
+        assert!(test.is_negative_out_of_range());
+        assert_eq!(None, test.try_as_deg_rate());
+        assert_eq!(
+            ExtendedValueRange::NegativeOutOfRange,
+            test.as_extended_deg_rate_range()
+        );
+
+        let test = cdd_2_2_1::etsi_its_cdd::YawRateValue::positive_out_of_range();
+        assert_eq!(32766, test.0);
+        assert!(test.is_positive_out_of_range());
+        assert_eq!(
+            ExtendedValueRange::PositiveOutOfRange,
+            test.as_extended_deg_rate_range()
+        );
+
+        // ExtendedValueRange conversions
+        assert_eq!(
+            ExtendedValueRange::Unavailable,
+            cdd_2_2_1::etsi_its_cdd::YawRateValue(32767).as_extended_deg_rate_range()
+        );
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::YawRateValue::positive_out_of_range(),
+            cdd_2_2_1::etsi_its_cdd::YawRateValue::from_extended_deg_rate_range(
+                ExtendedValueRange::Value(500.)
+            )
+        );
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::YawRateValue::negative_out_of_range(),
+            cdd_2_2_1::etsi_its_cdd::YawRateValue::from_extended_deg_rate_range(
+                ExtendedValueRange::Value(-500.)
+            )
+        );
 
         assert_eq!(
             cdd_2_2_1::etsi_its_cdd::YawRateValue(100),
+            (1.).try_into().unwrap()
+        );
+    }
+
+    #[test]
+    #[cfg(feature = "_cdd_1_3_1_1")]
+    fn yaw_rate_cdd_1_3_1_1_test() {
+        use c_its_parser::standards::cdd_1_3_1_1;
+
+        // from ETSI to deg/s
+        let test = cdd_1_3_1_1::its_container::YawRateValue(100);
+        assert_float_eq::assert_float_absolute_eq!(1., test.as_deg_rate());
+        assert_eq!(Some(1.), test.try_as_deg_rate());
+        assert!(!test.is_unavailable());
+
+        // unavailable value
+        let test = cdd_1_3_1_1::its_container::YawRateValue::unavailable();
+        assert_eq!(32767, test.0);
+        assert!(test.is_unavailable());
+        assert_eq!(None, test.try_as_deg_rate());
+
+        assert_eq!(
+            cdd_1_3_1_1::its_container::YawRateValue(100),
+            cdd_1_3_1_1::its_container::YawRateValue::from_deg_rate(1.).unwrap()
+        );
+        assert!(cdd_1_3_1_1::its_container::YawRateValue::from_deg_rate(327.66).is_ok());
+        assert!(cdd_1_3_1_1::its_container::YawRateValue::from_deg_rate(327.67).is_err());
+        assert!(cdd_1_3_1_1::its_container::YawRateValue::from_deg_rate(-327.66).is_ok());
+        assert!(cdd_1_3_1_1::its_container::YawRateValue::from_deg_rate(-327.67).is_err());
+
+        assert_eq!(
+            cdd_1_3_1_1::its_container::YawRateValue(100),
             (1.).try_into().unwrap()
         );
     }
