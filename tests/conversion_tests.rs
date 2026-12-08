@@ -653,11 +653,151 @@ mod tests {
             cdd_2_2_1::etsi_its_cdd::LongitudinalAccelerationValue::from_mpss(2.5).unwrap()
         );
 
-        assert!(cdd_2_2_1::etsi_its_cdd::LongitudinalAccelerationValue::from_mpss(16.0).is_ok());
-        assert!(cdd_2_2_1::etsi_its_cdd::LongitudinalAccelerationValue::from_mpss(16.1).is_err());
+        assert!(cdd_2_2_1::etsi_its_cdd::LongitudinalAccelerationValue::from_mpss(15.9).is_ok());
+        assert!(cdd_2_2_1::etsi_its_cdd::LongitudinalAccelerationValue::from_mpss(16.0).is_err());
+        assert!(cdd_2_2_1::etsi_its_cdd::LongitudinalAccelerationValue::from_mpss(-15.9).is_ok());
+        assert!(cdd_2_2_1::etsi_its_cdd::LongitudinalAccelerationValue::from_mpss(-16.0).is_err());
+
+        // out of range values
+        let test = cdd_2_2_1::etsi_its_cdd::LongitudinalAccelerationValue::negative_out_of_range();
+        assert_eq!(-160, test.0);
+        assert!(test.is_negative_out_of_range());
+        assert!(!test.is_positive_out_of_range());
+        assert_eq!(None, test.try_as_mpss());
+        assert_eq!(
+            ExtendedValueRange::NegativeOutOfRange,
+            test.as_extended_mpss_range()
+        );
+
+        let test = cdd_2_2_1::etsi_its_cdd::LongitudinalAccelerationValue::positive_out_of_range();
+        assert_eq!(160, test.0);
+        assert!(test.is_positive_out_of_range());
+        assert!(!test.is_negative_out_of_range());
+        assert_eq!(
+            ExtendedValueRange::PositiveOutOfRange,
+            test.as_extended_mpss_range()
+        );
+
+        // ExtendedValueRange conversions
+        assert_eq!(
+            ExtendedValueRange::Value(1.),
+            cdd_2_2_1::etsi_its_cdd::LongitudinalAccelerationValue(10).as_extended_mpss_range()
+        );
+        assert_eq!(
+            ExtendedValueRange::Unavailable,
+            cdd_2_2_1::etsi_its_cdd::LongitudinalAccelerationValue(161).as_extended_mpss_range()
+        );
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::LongitudinalAccelerationValue::positive_out_of_range(),
+            cdd_2_2_1::etsi_its_cdd::LongitudinalAccelerationValue::from_extended_mpss_range(
+                ExtendedValueRange::Value(20.)
+            )
+        );
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::LongitudinalAccelerationValue::negative_out_of_range(),
+            cdd_2_2_1::etsi_its_cdd::LongitudinalAccelerationValue::from_extended_mpss_range(
+                ExtendedValueRange::Value(-20.)
+            )
+        );
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::LongitudinalAccelerationValue::unavailable(),
+            ExtendedValueRange::Unavailable.into()
+        );
 
         assert_eq!(
             cdd_2_2_1::etsi_its_cdd::LongitudinalAccelerationValue(10),
+            (1.).try_into().unwrap()
+        );
+    }
+
+    #[test]
+    #[cfg(feature = "_cdd_1_3_1_1")]
+    fn lateral_acceleration_test() {
+        use c_its_parser::standards::cdd_1_3_1_1;
+
+        // from ETSI to m/s/s
+        let test = cdd_1_3_1_1::its_container::LateralAccelerationValue(10);
+        assert_float_eq::assert_float_absolute_eq!(1., test.as_mpss());
+        assert_eq!(Some(1.), test.try_as_mpss());
+        assert!(!test.is_unavailable());
+
+        let test = cdd_1_3_1_1::its_container::LateralAccelerationValue(-25);
+        assert_float_eq::assert_float_absolute_eq!(-2.5, test.as_mpss());
+
+        // unavailable value
+        let test = cdd_1_3_1_1::its_container::LateralAccelerationValue::unavailable();
+        assert_eq!(161, test.0);
+        assert!(test.is_unavailable());
+        assert_eq!(None, test.try_as_mpss());
+
+        assert_eq!(
+            cdd_1_3_1_1::its_container::LateralAccelerationValue(10),
+            cdd_1_3_1_1::its_container::LateralAccelerationValue::from_mpss(1.).unwrap()
+        );
+        assert!(cdd_1_3_1_1::its_container::LateralAccelerationValue::from_mpss(16.0).is_ok());
+        assert!(cdd_1_3_1_1::its_container::LateralAccelerationValue::from_mpss(16.1).is_err());
+        assert!(cdd_1_3_1_1::its_container::LateralAccelerationValue::from_mpss(-16.0).is_ok());
+        assert!(cdd_1_3_1_1::its_container::LateralAccelerationValue::from_mpss(-16.1).is_err());
+
+        assert_eq!(
+            cdd_1_3_1_1::its_container::LateralAccelerationValue(10),
+            (1.).try_into().unwrap()
+        );
+    }
+
+    #[test]
+    #[cfg(feature = "_cdd_2_2_1")]
+    fn acceleration_magnitude_test() {
+        use c_its_parser::standards::cdd_2_2_1;
+
+        // from ETSI to m/s/s
+        let test = cdd_2_2_1::etsi_its_cdd::AccelerationMagnitudeValue(10);
+        assert_float_eq::assert_float_absolute_eq!(1., test.as_mpss());
+        assert!(!test.is_unavailable());
+        assert!(!test.is_out_of_range());
+        assert_eq!(ValueRange::Value(1.), test.as_mpss_range());
+
+        // special values
+        let test = cdd_2_2_1::etsi_its_cdd::AccelerationMagnitudeValue::unavailable();
+        assert_eq!(161, test.0);
+        assert!(test.is_unavailable());
+        assert_eq!(None, test.try_as_mpss());
+        assert_eq!(ValueRange::Unavailable, test.as_mpss_range());
+
+        let test = cdd_2_2_1::etsi_its_cdd::AccelerationMagnitudeValue::out_of_range();
+        assert_eq!(160, test.0);
+        assert!(test.is_out_of_range());
+        assert_eq!(None, test.try_as_mpss());
+        assert_eq!(ValueRange::OutOfRange, test.as_mpss_range());
+
+        // from m/s/s to ETSI
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::AccelerationMagnitudeValue(25),
+            cdd_2_2_1::etsi_its_cdd::AccelerationMagnitudeValue::from_mpss(2.5).unwrap()
+        );
+        assert!(cdd_2_2_1::etsi_its_cdd::AccelerationMagnitudeValue::from_mpss(15.9).is_ok());
+        assert!(cdd_2_2_1::etsi_its_cdd::AccelerationMagnitudeValue::from_mpss(16.0).is_err());
+
+        // ValueRange to ETSI
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::AccelerationMagnitudeValue(25),
+            cdd_2_2_1::etsi_its_cdd::AccelerationMagnitudeValue::from_mpss_range(
+                ValueRange::Value(2.5)
+            )
+        );
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::AccelerationMagnitudeValue::out_of_range(),
+            cdd_2_2_1::etsi_its_cdd::AccelerationMagnitudeValue::from_mpss_range(
+                ValueRange::Value(30.)
+            )
+        );
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::AccelerationMagnitudeValue::out_of_range(),
+            ValueRange::OutOfRange.into()
+        );
+
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::AccelerationMagnitudeValue(10),
             (1.).try_into().unwrap()
         );
     }
