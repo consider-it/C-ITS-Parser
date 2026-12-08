@@ -730,8 +730,8 @@ etsi_to_meters_outofrange_unavailable!(
 etsi_to_meters_outofrange_unavailable!(cdd_2_2_1::etsi_its_cdd::Position1d, i16, 1., 8190, 8191); // Unit: 1 metre
 
 /// Create conversions for ETSI type `t` (which has underlying data type `tt`) with conversion factor `conv` and some "unavailable" value
-#[cfg(any(feature = "cpm_1", feature = "_cdd_1_3_1_1", feature = "_cdd_2_2_1"))]
-macro_rules! etsi_to_mps {
+#[cfg(any(feature = "cpm_1", feature = "_cdd_1_3_1_1", feature = "_dsrc_2_2_1"))]
+macro_rules! etsi_to_mps_unavailable {
     ($t:ty, $tt:ty, $conv:expr, $unavailable:expr) => {
         impl $t {
             /// convert ETSI speed to m/s
@@ -831,33 +831,448 @@ macro_rules! etsi_to_mps {
     };
 }
 
+/// Create conversions for ETSI type `t` (which has underlying data type `tt`) with conversion factor `conv` and some "outofrange" and "unavailable" value
+#[cfg(any(feature = "_cdd_1_3_1_1", feature = "_cdd_2_2_1"))]
+macro_rules! etsi_to_mps_outofrange_unavailable {
+    ($t:ty, $tt:ty, $conv:expr, $outofrange:expr, $unavailable:expr) => {
+        impl $t {
+            /// convert ETSI speed to m/s
+            #[must_use]
+            pub fn as_mps(&self) -> f32 {
+                f32::from(self.0) / $conv
+            }
+
+            /// convert ETSI speed to m/s or `None` if "outofrange" or "unavailable"
+            #[must_use]
+            pub fn try_as_mps(&self) -> Option<f32> {
+                match self.as_mps_range() {
+                    ValueRange::Value(value) => Some(value),
+                    _ => None,
+                }
+            }
+
+            /// convert ETSI speed to `ValueRange` in m/s
+            #[must_use]
+            pub fn as_mps_range(&self) -> ValueRange {
+                if self.is_unavailable() {
+                    ValueRange::Unavailable
+                } else if self.is_out_of_range() {
+                    ValueRange::OutOfRange
+                } else {
+                    ValueRange::Value(self.as_mps())
+                }
+            }
+
+            /// create ETSI speed from m/s
+            ///
+            /// # Errors
+            /// human-readable string when input value is out of bounds
+            pub fn from_mps(value: f32) -> Result<Self, alloc::string::String> {
+                let converted = Self::from_mps_range(ValueRange::Value(value));
+
+                if converted.is_out_of_range() || converted.is_unavailable() {
+                    return Err(alloc::format!("Value out of bounds"));
+                }
+
+                Ok(converted)
+            }
+
+            /// create ETSI speed from `ValueRange` in m/s
+            pub fn from_mps_range(value: ValueRange) -> Self {
+                match value {
+                    ValueRange::Value(value) => {
+                        #[allow(clippy::cast_possible_truncation)]
+                        let etsi_val = Self((value * $conv) as $tt);
+
+                        // When conversion directly hit $unavailable it should still be handled as out of range
+                        if etsi_val.is_out_of_range() || etsi_val.is_unavailable() {
+                            return Self::out_of_range();
+                        }
+
+                        etsi_val
+                    }
+                    ValueRange::OutOfRange => Self::out_of_range(),
+                    ValueRange::Unavailable => Self::unavailable(),
+                }
+            }
+
+            /// convert ETSI speed to km/h
+            #[must_use]
+            pub fn as_kmh(&self) -> f32 {
+                self.as_mps() * MPS_TO_KMH_FACTOR
+            }
+
+            /// convert ETSI speed to km/h or `None` if  "outofrange" or "unavailable"
+            #[must_use]
+            pub fn try_as_kmh(&self) -> Option<f32> {
+                match self.as_kmh_range() {
+                    ValueRange::Value(value) => Some(value),
+                    _ => None,
+                }
+            }
+
+            // convert ETSI speed to `ValueRange` in km/h
+            pub fn as_kmh_range(&self) -> ValueRange {
+                if self.is_unavailable() {
+                    ValueRange::Unavailable
+                } else if self.is_out_of_range() {
+                    ValueRange::OutOfRange
+                } else {
+                    ValueRange::Value(self.as_kmh())
+                }
+            }
+
+            /// create ETSI speed from km/h
+            ///
+            /// # Errors
+            /// human-readable string when input value is out of bounds
+            pub fn from_kmh(value: f32) -> Result<Self, alloc::string::String> {
+                Self::from_mps(value / MPS_TO_KMH_FACTOR)
+            }
+
+            /// create ETSI speed from `ValueRange` in km/h
+            pub fn from_kmh_range(value: ValueRange) -> Self {
+                match value {
+                    ValueRange::Value(value) => {
+                        Self::from_mps_range(ValueRange::Value(value / MPS_TO_KMH_FACTOR))
+                    }
+                    ValueRange::OutOfRange => Self::out_of_range(),
+                    ValueRange::Unavailable => Self::unavailable(),
+                }
+            }
+
+            /// create ETSI type with "unavailable" value
+            pub fn unavailable() -> Self {
+                Self($unavailable)
+            }
+
+            /// determines if the ETSI value is special "unavailable" value
+            pub fn is_unavailable(&self) -> bool {
+                self.0 == $unavailable
+            }
+
+            /// create ETSI type with "outofrange" value
+            pub fn out_of_range() -> Self {
+                Self($outofrange)
+            }
+
+            /// determines if the ETSI value is special "outofrange" value or outside value range
+            pub fn is_out_of_range(&self) -> bool {
+                use rasn::AsnType as _;
+
+                (self.0 == $outofrange)
+                    || Self::CONSTRAINTS
+                        .value()
+                        .is_some_and(|constraints| !constraints.constraint.in_bound(&self.0))
+            }
+
+            /// determines if the value in mps is outside the valid value range
+            pub fn is_mps_out_of_range(value: f32) -> bool {
+                let converted = Self((value * $conv) as $tt);
+                // When conversion directly hit $unavailable it should still be handled as out of range
+                converted.is_out_of_range() || converted.is_unavailable()
+            }
+
+            /// determines if the value in kmh is outside the valid value range
+            pub fn is_kmh_out_of_range(value: f32) -> bool {
+                let converted = Self((value / MPS_TO_KMH_FACTOR * $conv) as $tt);
+                // When conversion directly hit $unavailable it should still be handled as out of range
+                converted.is_out_of_range() || converted.is_unavailable()
+            }
+        }
+
+        impl From<&$t> for f32 {
+            fn from(other: &$t) -> f32 {
+                other.as_mps()
+            }
+        }
+        impl From<$t> for f32 {
+            fn from(other: $t) -> f32 {
+                other.as_mps()
+            }
+        }
+
+        impl From<ValueRange> for $t {
+            fn from(other: ValueRange) -> Self {
+                Self::from_mps_range(other)
+            }
+        }
+
+        impl TryFrom<f32> for $t {
+            type Error = alloc::string::String;
+
+            fn try_from(value: f32) -> Result<Self, Self::Error> {
+                Self::from_mps(value)
+            }
+        }
+    };
+}
+
+/// Create conversions for ETSI type `t` (which has underlying data type `tt`) with conversion factor `conv` and some "negative outofrange", "positive outofrange" and "unavailable" value
+#[cfg(feature = "_cdd_2_2_1")]
+macro_rules! etsi_to_mps_pos_neg_outofrange_unavailable {
+    ($t:ty, $tt:ty, $conv:expr, $negative_outofrange:expr, $positive_outofrange:expr, $unavailable:expr) => {
+        impl $t {
+            /// convert ETSI speed to m/s
+            #[must_use]
+            pub fn as_mps(&self) -> f32 {
+                f32::from(self.0) / $conv
+            }
+
+            /// convert ETSI speed to m/s or `None` if "negative outofrange", "positive outofrange" or "unavailable"
+            #[must_use]
+            pub fn try_as_mps(&self) -> Option<f32> {
+                match self.as_extended_mps_range() {
+                    ExtendedValueRange::Value(value) => Some(value),
+                    _ => None,
+                }
+            }
+
+            /// convert ETSI speed to `ExtendedValueRange` in m/s
+            #[must_use]
+            pub fn as_extended_mps_range(&self) -> ExtendedValueRange {
+                if self.is_unavailable() {
+                    ExtendedValueRange::Unavailable
+                } else if self.is_negative_out_of_range() {
+                    ExtendedValueRange::NegativeOutOfRange
+                } else if self.is_positive_out_of_range() {
+                    ExtendedValueRange::PositiveOutOfRange
+                } else {
+                    ExtendedValueRange::Value(self.as_mps())
+                }
+            }
+
+            /// create ETSI speed from m/s
+            ///
+            /// # Errors
+            /// human-readable string when input value is out of bounds
+            pub fn from_mps(value: f32) -> Result<Self, alloc::string::String> {
+                let converted = Self::from_extended_mps_range(ExtendedValueRange::Value(value));
+
+                if converted.is_negative_out_of_range()
+                    || converted.is_positive_out_of_range()
+                    || converted.is_unavailable()
+                {
+                    return Err(alloc::format!("Value out of bounds"));
+                }
+
+                Ok(converted)
+            }
+
+            /// create ETSI speed from `ExtendedValueRange` in m/s
+            pub fn from_extended_mps_range(value: ExtendedValueRange) -> Self {
+                match value {
+                    ExtendedValueRange::Value(value) => {
+                        #[allow(clippy::cast_possible_truncation)]
+                        let etsi_val = Self((value * $conv) as $tt);
+
+                        // When conversion directly hit $unavailable it should still be handled as out of range
+                        if etsi_val.is_unavailable() {
+                            return if $unavailable > $positive_outofrange {
+                                Self::positive_out_of_range()
+                            } else {
+                                Self::negative_out_of_range()
+                            };
+                        }
+
+                        if etsi_val.is_negative_out_of_range() {
+                            return Self::negative_out_of_range();
+                        }
+
+                        if etsi_val.is_positive_out_of_range() {
+                            return Self::positive_out_of_range();
+                        }
+
+                        etsi_val
+                    }
+                    ExtendedValueRange::NegativeOutOfRange => Self::negative_out_of_range(),
+                    ExtendedValueRange::PositiveOutOfRange => Self::positive_out_of_range(),
+                    ExtendedValueRange::Unavailable => Self::unavailable(),
+                }
+            }
+
+            /// convert ETSI speed to km/h
+            #[must_use]
+            pub fn as_kmh(&self) -> f32 {
+                self.as_mps() * MPS_TO_KMH_FACTOR
+            }
+
+            /// convert ETSI speed to km/h or `None` if "negative outofrange", "positive outofrange" or "unavailable"
+            #[must_use]
+            pub fn try_as_kmh(&self) -> Option<f32> {
+                match self.as_extended_kmh_range() {
+                    ExtendedValueRange::Value(value) => Some(value),
+                    _ => None,
+                }
+            }
+
+            // convert ETSI speed to `ExtendedValueRange` in km/h
+            pub fn as_extended_kmh_range(&self) -> ExtendedValueRange {
+                if self.is_unavailable() {
+                    ExtendedValueRange::Unavailable
+                } else if self.is_negative_out_of_range() {
+                    ExtendedValueRange::NegativeOutOfRange
+                } else if self.is_positive_out_of_range() {
+                    ExtendedValueRange::PositiveOutOfRange
+                } else {
+                    ExtendedValueRange::Value(self.as_kmh())
+                }
+            }
+
+            /// create ETSI speed from km/h
+            ///
+            /// # Errors
+            /// human-readable string when input value is out of bounds
+            pub fn from_kmh(value: f32) -> Result<Self, alloc::string::String> {
+                Self::from_mps(value / MPS_TO_KMH_FACTOR)
+            }
+
+            /// create ETSI speed from `ExtendedValueRange` in km/h
+            pub fn from_extended_kmh_range(value: ExtendedValueRange) -> Self {
+                match value {
+                    ExtendedValueRange::Value(value) => Self::from_extended_mps_range(
+                        ExtendedValueRange::Value(value / MPS_TO_KMH_FACTOR),
+                    ),
+                    ExtendedValueRange::NegativeOutOfRange => Self::negative_out_of_range(),
+                    ExtendedValueRange::PositiveOutOfRange => Self::positive_out_of_range(),
+                    ExtendedValueRange::Unavailable => Self::unavailable(),
+                }
+            }
+
+            /// create ETSI type with "unavailable" value
+            pub fn unavailable() -> Self {
+                Self($unavailable)
+            }
+
+            /// determines if the ETSI value is special "unavailable" value
+            pub fn is_unavailable(&self) -> bool {
+                self.0 == $unavailable
+            }
+
+            /// create ETSI type with "negative_outofrange" value
+            pub fn negative_out_of_range() -> Self {
+                Self($negative_outofrange)
+            }
+
+            /// determines if the ETSI value is special "negative_outofrange" value, or below value range
+            pub fn is_negative_out_of_range(&self) -> bool {
+                use rasn::AsnType as _;
+
+                (self.0 == $negative_outofrange)
+                    || Self::CONSTRAINTS.value().is_some_and(|constraints| {
+                        constraints
+                            .constraint
+                            .as_start()
+                            .is_some_and(|&lower_bound| i128::from(self.0) < lower_bound)
+                    })
+            }
+
+            /// create ETSI type with "positive_outofrange" value
+            pub fn positive_out_of_range() -> Self {
+                Self($positive_outofrange)
+            }
+
+            /// determines if the ETSI value is special "positive_outofrange" value, or above value range
+            pub fn is_positive_out_of_range(&self) -> bool {
+                use rasn::AsnType as _;
+
+                (self.0 == $positive_outofrange)
+                    || Self::CONSTRAINTS.value().is_some_and(|constraints| {
+                        constraints
+                            .constraint
+                            .as_end()
+                            .is_some_and(|&upper_bound| i128::from(self.0) > upper_bound)
+                    })
+            }
+
+            /// determines if the value in mps is outside the valid value range
+            pub fn is_mps_out_of_range(value: f32) -> bool {
+                let converted = Self((value * $conv) as $tt);
+                // When conversion directly hit $unavailable it should still be handled as out of range
+                converted.is_negative_out_of_range()
+                    || converted.is_positive_out_of_range()
+                    || converted.is_unavailable()
+            }
+
+            /// determines if the value in kmh is outside the valid value range
+            pub fn is_kmh_out_of_range(value: f32) -> bool {
+                let converted = Self((value / MPS_TO_KMH_FACTOR * $conv) as $tt);
+                // When conversion directly hit $unavailable it should still be handled as out of range
+                converted.is_negative_out_of_range()
+                    || converted.is_positive_out_of_range()
+                    || converted.is_unavailable()
+            }
+        }
+
+        impl From<&$t> for f32 {
+            fn from(other: &$t) -> f32 {
+                other.as_mps()
+            }
+        }
+        impl From<$t> for f32 {
+            fn from(other: $t) -> f32 {
+                other.as_mps()
+            }
+        }
+
+        impl From<ExtendedValueRange> for $t {
+            fn from(other: ExtendedValueRange) -> Self {
+                Self::from_extended_mps_range(other)
+            }
+        }
+
+        impl TryFrom<f32> for $t {
+            type Error = alloc::string::String;
+
+            fn try_from(value: f32) -> Result<Self, Self::Error> {
+                Self::from_mps(value)
+            }
+        }
+    };
+}
+
 #[cfg(feature = "cpm_1")]
-etsi_to_mps!(
+etsi_to_mps_outofrange_unavailable!(
     cpm_1::cpm_pdu_descriptions::SpeedValueExtended,
     i16,
     100.,
+    16_382,
+    16_383
+); // Unit: 0,01 m/s, outofrange value only defined in TR 103 562 Annex C (missing in ASN.1)
+#[cfg(feature = "_cdd_1_3_1_1")]
+etsi_to_mps_unavailable!(cdd_1_3_1_1::its_container::SpeedValue, u16, 100., 16_383); // Unit: 0,01 m/s
+#[cfg(feature = "_cdd_2_2_1")]
+etsi_to_mps_outofrange_unavailable!(
+    cdd_2_2_1::etsi_its_cdd::SpeedValue,
+    u16,
+    100.,
+    16_382,
     16_383
 ); // Unit: 0,01 m/s
-#[cfg(feature = "_cdd_1_3_1_1")]
-etsi_to_mps!(cdd_1_3_1_1::its_container::SpeedValue, u16, 100., 16_383); // Unit: 0,01 m/s
-#[cfg(feature = "_cdd_2_2_1")]
-etsi_to_mps!(cdd_2_2_1::etsi_its_cdd::SpeedValue, u16, 100., 16_383); // Unit: 0,01 m/s
 
 #[cfg(feature = "_cdd_2_2_1")]
-etsi_to_mps!(
+etsi_to_mps_pos_neg_outofrange_unavailable!(
     cdd_2_2_1::etsi_its_cdd::VelocityComponentValue,
     i16,
     100.,
+    -16_383,
+    16_382,
     16_383
 ); // Unit: 0,01 m/s
 
 #[cfg(feature = "_cdd_1_3_1_1")]
-etsi_to_mps!(cdd_1_3_1_1::its_container::SpeedConfidence, u8, 100., 127); // Unit: 0,01 m/s
+etsi_to_mps_outofrange_unavailable!(
+    cdd_1_3_1_1::its_container::SpeedConfidence,
+    u8,
+    100.,
+    126,
+    127
+); // Unit: 0,01 m/s
 #[cfg(feature = "_cdd_2_2_1")]
-etsi_to_mps!(cdd_2_2_1::etsi_its_cdd::SpeedConfidence, u8, 100., 127); // Unit: 0,01 m/s
+etsi_to_mps_outofrange_unavailable!(cdd_2_2_1::etsi_its_cdd::SpeedConfidence, u8, 100., 126, 127); // Unit: 0,01 m/s
 
 #[cfg(feature = "_dsrc_2_2_1")]
-etsi_to_mps!(dsrc_2_2_1::etsi_its_dsrc::Velocity, u16, 50., 8191); // Unit: 0.02 m/s
+etsi_to_mps_unavailable!(dsrc_2_2_1::etsi_its_dsrc::Velocity, u16, 50., 8191); // Unit: 0.02 m/s
 
 /// Create conversions for ETSI type `t` (which has underlying data type `tt`) with conversion factor `conv` and some "unavailable" value
 #[cfg(any(feature = "_cdd_1_3_1_1", feature = "_cdd_2_2_1"))]

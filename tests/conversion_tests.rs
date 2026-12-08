@@ -442,11 +442,183 @@ mod tests {
             cdd_2_2_1::etsi_its_cdd::SpeedValue::from_mps(0.01).unwrap()
         );
 
-        assert!(cdd_2_2_1::etsi_its_cdd::SpeedValue::from_mps(163.82).is_ok());
-        assert!(cdd_2_2_1::etsi_its_cdd::SpeedValue::from_mps(163.83).is_err());
+        assert!(cdd_2_2_1::etsi_its_cdd::SpeedValue::from_mps(163.81).is_ok());
+        assert!(cdd_2_2_1::etsi_its_cdd::SpeedValue::from_mps(163.82).is_err());
+
+        // out of range value
+        let test = cdd_2_2_1::etsi_its_cdd::SpeedValue::out_of_range();
+        assert_eq!(16_382, test.0);
+        assert!(test.is_out_of_range());
+        assert!(!test.is_unavailable());
+        assert_eq!(None, test.try_as_mps());
+        assert_eq!(None, test.try_as_kmh());
+        assert_eq!(ValueRange::OutOfRange, test.as_mps_range());
+        assert_eq!(ValueRange::OutOfRange, test.as_kmh_range());
+
+        // ValueRange conversions in m/s and km/h
+        assert_eq!(
+            ValueRange::Value(1.),
+            cdd_2_2_1::etsi_its_cdd::SpeedValue(100).as_mps_range()
+        );
+        assert_eq!(
+            ValueRange::Unavailable,
+            cdd_2_2_1::etsi_its_cdd::SpeedValue(16_383).as_kmh_range()
+        );
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::SpeedValue(100),
+            cdd_2_2_1::etsi_its_cdd::SpeedValue::from_kmh_range(ValueRange::Value(3.6))
+        );
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::SpeedValue::out_of_range(),
+            cdd_2_2_1::etsi_its_cdd::SpeedValue::from_mps_range(ValueRange::Value(200.))
+        );
+        // 163.83 m/s converts to 16383, which must not be mistaken for "unavailable"
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::SpeedValue::out_of_range(),
+            cdd_2_2_1::etsi_its_cdd::SpeedValue::from_mps_range(ValueRange::Value(163.83))
+        );
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::SpeedValue::out_of_range(),
+            cdd_2_2_1::etsi_its_cdd::SpeedValue::from_kmh_range(ValueRange::Value(1000.))
+        );
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::SpeedValue::unavailable(),
+            ValueRange::Unavailable.into()
+        );
 
         assert_eq!(
             cdd_2_2_1::etsi_its_cdd::SpeedValue(100),
+            (1.).try_into().unwrap()
+        );
+    }
+
+    #[test]
+    #[cfg(feature = "_cdd_2_2_1")]
+    fn velocity_component_test() {
+        use c_its_parser::standards::cdd_2_2_1;
+
+        // from ETSI to m/s and km/h
+        let test = cdd_2_2_1::etsi_its_cdd::VelocityComponentValue(100);
+        assert_float_eq::assert_float_absolute_eq!(1., test.as_mps());
+        assert_float_eq::assert_float_absolute_eq!(3.6, test.as_kmh());
+        assert!(!test.is_unavailable());
+        assert_eq!(ExtendedValueRange::Value(1.), test.as_extended_mps_range());
+
+        let test = cdd_2_2_1::etsi_its_cdd::VelocityComponentValue(-100);
+        assert_float_eq::assert_float_absolute_eq!(-1., test.as_mps());
+
+        // special values
+        let test = cdd_2_2_1::etsi_its_cdd::VelocityComponentValue::unavailable();
+        assert_eq!(16_383, test.0);
+        assert!(test.is_unavailable());
+        assert_eq!(
+            ExtendedValueRange::Unavailable,
+            test.as_extended_mps_range()
+        );
+        assert_eq!(
+            ExtendedValueRange::Unavailable,
+            test.as_extended_kmh_range()
+        );
+
+        let test = cdd_2_2_1::etsi_its_cdd::VelocityComponentValue::negative_out_of_range();
+        assert_eq!(-16_383, test.0);
+        assert!(test.is_negative_out_of_range());
+        assert_eq!(None, test.try_as_mps());
+        assert_eq!(None, test.try_as_kmh());
+        assert_eq!(
+            ExtendedValueRange::NegativeOutOfRange,
+            test.as_extended_kmh_range()
+        );
+
+        let test = cdd_2_2_1::etsi_its_cdd::VelocityComponentValue::positive_out_of_range();
+        assert_eq!(16_382, test.0);
+        assert!(test.is_positive_out_of_range());
+        assert_eq!(
+            ExtendedValueRange::PositiveOutOfRange,
+            test.as_extended_mps_range()
+        );
+
+        // from m/s and km/h to ETSI
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::VelocityComponentValue(100),
+            cdd_2_2_1::etsi_its_cdd::VelocityComponentValue::from_mps(1.).unwrap()
+        );
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::VelocityComponentValue(100),
+            cdd_2_2_1::etsi_its_cdd::VelocityComponentValue::from_kmh(3.6).unwrap()
+        );
+        assert!(cdd_2_2_1::etsi_its_cdd::VelocityComponentValue::from_mps(163.81).is_ok());
+        assert!(cdd_2_2_1::etsi_its_cdd::VelocityComponentValue::from_mps(163.82).is_err());
+        assert!(cdd_2_2_1::etsi_its_cdd::VelocityComponentValue::from_mps(-163.82).is_ok());
+        assert!(cdd_2_2_1::etsi_its_cdd::VelocityComponentValue::from_mps(-163.83).is_err());
+
+        // ExtendedValueRange to ETSI
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::VelocityComponentValue(100),
+            cdd_2_2_1::etsi_its_cdd::VelocityComponentValue::from_extended_kmh_range(
+                ExtendedValueRange::Value(3.6)
+            )
+        );
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::VelocityComponentValue::positive_out_of_range(),
+            cdd_2_2_1::etsi_its_cdd::VelocityComponentValue::from_extended_mps_range(
+                ExtendedValueRange::Value(200.)
+            )
+        );
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::VelocityComponentValue::negative_out_of_range(),
+            cdd_2_2_1::etsi_its_cdd::VelocityComponentValue::from_extended_kmh_range(
+                ExtendedValueRange::Value(-1000.)
+            )
+        );
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::VelocityComponentValue::unavailable(),
+            ExtendedValueRange::Unavailable.into()
+        );
+
+        assert_eq!(
+            cdd_2_2_1::etsi_its_cdd::VelocityComponentValue(100),
+            (1.).try_into().unwrap()
+        );
+    }
+
+    #[test]
+    #[cfg(feature = "_dsrc_2_2_1")]
+    fn velocity_test() {
+        use c_its_parser::standards::dsrc_2_2_1;
+
+        // from ETSI to m/s and km/h
+        let test = dsrc_2_2_1::etsi_its_dsrc::Velocity(50);
+        assert_float_eq::assert_float_absolute_eq!(1., test.as_mps());
+        assert_float_eq::assert_float_absolute_eq!(3.6, test.as_kmh());
+        assert_eq!(Some(1.), test.try_as_mps());
+        assert!(!test.is_unavailable());
+
+        let test = dsrc_2_2_1::etsi_its_dsrc::Velocity(1);
+        assert_float_eq::assert_float_absolute_eq!(0.02, test.as_mps());
+
+        // unavailable value
+        let test = dsrc_2_2_1::etsi_its_dsrc::Velocity::unavailable();
+        assert_eq!(8191, test.0);
+        assert!(test.is_unavailable());
+        assert_eq!(None, test.try_as_mps());
+        assert_eq!(None, test.try_as_kmh());
+
+        // from m/s and km/h to ETSI
+        assert_eq!(
+            dsrc_2_2_1::etsi_its_dsrc::Velocity(50),
+            dsrc_2_2_1::etsi_its_dsrc::Velocity::from_mps(1.).unwrap()
+        );
+        assert_eq!(
+            dsrc_2_2_1::etsi_its_dsrc::Velocity(50),
+            dsrc_2_2_1::etsi_its_dsrc::Velocity::from_kmh(3.6).unwrap()
+        );
+        assert!(dsrc_2_2_1::etsi_its_dsrc::Velocity::from_mps(163.8).is_ok());
+        assert!(dsrc_2_2_1::etsi_its_dsrc::Velocity::from_mps(163.82).is_err());
+        assert!(dsrc_2_2_1::etsi_its_dsrc::Velocity::from_mps(200.).is_err());
+
+        assert_eq!(
+            dsrc_2_2_1::etsi_its_dsrc::Velocity(50),
             (1.).try_into().unwrap()
         );
     }
