@@ -233,7 +233,12 @@ macro_rules! etsi_to_meters_unavailable {
 }
 
 /// Create conversions for ETSI type `t` (which has underlying data type `tt`) with conversion factor `conv`, and some "outofrange" and "unavailable" value
-#[cfg(any(feature = "_cdd_1_3_1_1", feature = "_cdd_2_2_1", feature = "cpm_1"))]
+#[cfg(any(
+    feature = "_cdd_1_3_1_1",
+    feature = "_cdd_2_2_1",
+    feature = "cpm_1",
+    feature = "_dsrc_2_2_1",
+))]
 macro_rules! etsi_to_meters_outofrange_unavailable {
     ($t:ty, $tt:ty, $conv:expr, $outofrange:expr, $unavailable:expr) => {
         impl $t {
@@ -729,6 +734,14 @@ etsi_to_meters_outofrange_unavailable!(
 #[cfg(feature = "_cdd_2_2_1")] // DENM v2
 etsi_to_meters_outofrange_unavailable!(cdd_2_2_1::etsi_its_cdd::Position1d, i16, 1., 8190, 8191); // Unit: 1 metre
 
+#[cfg(feature = "_cdd_1_3_1_1")]
+etsi_to_meters_unavailable!(cdd_1_3_1_1::its_container::PosCentMass, u8, 10., 63); // Unit: 0,1 metre
+#[cfg(feature = "_cdd_2_2_1")]
+etsi_to_meters_outofrange_unavailable!(cdd_2_2_1::etsi_its_cdd::PosCentMass, u8, 10., 62, 63); // Unit: 0,1 metre
+
+#[cfg(feature = "_dsrc_2_2_1")]
+etsi_to_meters_outofrange_unavailable!(dsrc_2_2_1::etsi_its_dsrc::ZoneLength, u16, 1., 10000, 0); // Unit: 1 metre
+
 /// Create conversions for ETSI type `t` (which has underlying data type `tt`) with conversion factor `conv` and some "unavailable" value
 #[cfg(any(feature = "cpm_1", feature = "_cdd_1_3_1_1", feature = "_dsrc_2_2_1"))]
 macro_rules! etsi_to_mps_unavailable {
@@ -832,7 +845,11 @@ macro_rules! etsi_to_mps_unavailable {
 }
 
 /// Create conversions for ETSI type `t` (which has underlying data type `tt`) with conversion factor `conv` and some "outofrange" and "unavailable" value
-#[cfg(any(feature = "_cdd_1_3_1_1", feature = "_cdd_2_2_1"))]
+#[cfg(any(
+    feature = "_cdd_1_3_1_1",
+    feature = "_cdd_2_2_1",
+    feature = "_dsrc_2_2_1"
+))]
 macro_rules! etsi_to_mps_outofrange_unavailable {
     ($t:ty, $tt:ty, $conv:expr, $outofrange:expr, $unavailable:expr) => {
         impl $t {
@@ -1273,6 +1290,8 @@ etsi_to_mps_outofrange_unavailable!(cdd_2_2_1::etsi_its_cdd::SpeedConfidence, u8
 
 #[cfg(feature = "_dsrc_2_2_1")]
 etsi_to_mps_unavailable!(dsrc_2_2_1::etsi_its_dsrc::Velocity, u16, 50., 8191); // Unit: 0.02 m/s
+#[cfg(feature = "_dsrc_2_2_1")]
+etsi_to_mps_outofrange_unavailable!(dsrc_2_2_1::etsi_its_dsrc::SpeedAdvice, u16, 10., 499, 500); // Unit: 0.1 m/s
 
 /// Create conversions for ETSI type `t` (which has underlying data type `tt`) with conversion factor `conv` and some "unavailable" value
 #[cfg(feature = "_cdd_1_3_1_1")]
@@ -2555,6 +2574,30 @@ angle_to_deg_outofrange_unavailable!(
     126,
     127
 ); // Unit: 1,5 degree
+
+#[cfg(feature = "_cdd_2_2_1")]
+angle_to_deg_outofrange_unavailable!(
+    cdd_2_2_1::etsi_its_cdd::Wgs84AngleConfidence,
+    u8,
+    10.,
+    126,
+    127
+); // Unit: 0,1 degrees
+
+#[cfg(feature = "_dsrc_2_2_1")]
+angle_to_deg_unavailable!(
+    dsrc_2_2_1::etsi_its_dsrc::MergeDivergeNodeAngle,
+    i16,
+    (1. / 1.5),
+    -180
+); // Unit: 1.5 degrees
+#[cfg(feature = "_dsrc_2_2_1")]
+angle_to_deg_unavailable!(
+    dsrc_2_2_1::etsi_its_dsrc::RoadwayCrownAngle,
+    i8,
+    (1. / 0.3),
+    -128
+); // Unit: 0.3 degrees, unknown only defined in the description
 
 /// Create conversions for ETSI type `t` with conversion factor `conv` and some "unavailable" value
 #[cfg(feature = "_cdd_1_3_1_1")]
